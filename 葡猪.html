@@ -1124,7 +1124,7 @@
                     <button v-if="currentDay.fullDate === '2026-09-12'" @click="showShoppingRoute = true" class="shopping-route-launch"><i class="ph-bold ph-map-trifold"></i> 開啟互動購物動線 <i class="ph-bold ph-arrow-right"></i></button>
                 </div>
                 
-                <aside v-if="currentTripId === 't_jeju_20261217' && currentDay.items.some(item => item.id === 'jeju-snow-drive-1100')"
+                <aside v-if="showJejuSnowNote" id="jeju-snow-note"
                        class="jeju-snow-note" aria-labelledby="jeju-snow-note-title">
                     <h2 id="jeju-snow-note-title">追雪查詢</h2>
                     <p>先看 1100 公路有沒有積雪，再確認 1139 公路的小型車能否通行。山區預報請選漢拏山（한라산）。</p>
@@ -1505,7 +1505,11 @@
         
         const firebaseConfig = {apiKey: "AIzaSyC_mIkGuJCMKAcoRf78bipUJzzodTk_zVs",authDomain: "lisboaaa-2c65b.firebaseapp.com",databaseURL: "https://lisboaaa-2c65b-default-rtdb.firebaseio.com",projectId: "lisboaaa-2c65b",appId: "1:391483387676:web:d527043aee656dfc5854d9"};
         let db; try { firebase.initializeApp(firebaseConfig); db = firebase.database(); } catch(e){}
-        const ROOM_PARAM = (new URLSearchParams(window.location.search).get('room') || '').trim().toLowerCase();
+        const pageParams = new URLSearchParams(window.location.search);
+        const ROOM_PARAM = (pageParams.get('room') || '').trim().toLowerCase();
+        const OPEN_SNOW_NOTE = pageParams.get('card') === 'snow';
+        const JEJU_TRIP_ID = 't_jeju_20261217';
+        const hasJejuSnowDrive = day => Array.isArray(day?.items) && day.items.some(item => item.id === 'jeju-snow-drive-1100');
         let roomParamApplied = false;
         
         const app = createApp({
@@ -1630,6 +1634,7 @@
                     if (!Array.isArray(day.items)) day.items = []; 
                     return day; 
                 });
+                const showJejuSnowNote = computed(() => currentTripId.value === JEJU_TRIP_ID && hasJejuSnowDrive(currentDay.value));
                 const sortedFlights = computed(() => flights.value);
                 const tripOrderList = computed(() => { 
                     if(tripOrder.value.length === 0) return Object.keys(allTrips.value); 
@@ -2349,6 +2354,15 @@
                                     currentTripId.value = requestedId;
                                     localStorage.setItem('currentTripId', requestedId);
                                     loadCurrentTripData();
+                                    if (OPEN_SNOW_NOTE && requestedId === JEJU_TRIP_ID) {
+                                        const snowDayIndex = days.value.findIndex(hasJejuSnowDrive);
+                                        if (snowDayIndex >= 0) {
+                                            currentDayIdx.value = snowDayIndex;
+                                            viewMode.value = 'plan';
+                                            centerSelectedDay();
+                                            nextTick(() => document.getElementById('jeju-snow-note')?.scrollIntoView({ block: 'nearest' }));
+                                        }
+                                    }
                                     return;
                                 }
                             }
@@ -2771,7 +2785,7 @@
                     viewMode, loading, loadingText, isConnected, showSettings, showTripList, syncMessage,
                     retryTripSync, downloadSyncDraft, acceptLatestTrip,
                     settings, flights, newFlight, sortedFlights,
-                    days, currentDayIdx, currentDay, todayDateKey,
+                    days, currentDayIdx, currentDay, todayDateKey, showJejuSnowNote,
                     expenses, newExpense, totalExpense, totalExpenseTwd, estimatedTwdCount, splitCalculation, expenseFormError, ledgerSelectedPerson, editingExpenseTarget,editingItineraryExpense,
                     ledgerTab,showExpenseForm,ledgerSelectedAccount,ledgerGroups,ledgerPayments,ledgerContext,ledgerGroupForm,ledgerGroupError,ledgerGroupOpen,repaymentForm,repaymentOpen,repaymentError,
                     ledgerMatches,expenseSections,ledgerAllocationLabel,ledgerAllocationDetails,ledgerVisiblePeople,toggleAllocationTarget,setLedgerAllocationMode,openLedgerGroup,saveLedgerGroup,deleteLedgerGroup,openRepayment,saveRepayment,deleteRepayment,openNewLedgerExpense,removeLedgerParticipant,
