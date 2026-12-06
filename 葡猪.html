@@ -649,9 +649,8 @@
         .shopping-store-name { min-width: 0; font-size: 11px; line-height: 1.2; font-weight: 850; }
         .shopping-store-hours { text-align: right; font-size: 9px; line-height: 1.15; color: #64748b; font-weight: 700; }
         .jeju-snow-note {
-            position: relative;
-            margin: 0 0 1.25rem;
-            padding: .95rem 1rem 1rem;
+            margin: 0 0 .8rem;
+            padding: .55rem .7rem;
             color: #30314b;
             background: #fffbeb;
             border: 1px solid #eadcaa;
@@ -659,16 +658,16 @@
             box-shadow: 0 3px 8px rgb(74 56 28 / 8%);
             overflow-wrap: anywhere;
         }
-        .jeju-snow-note h2 { margin: 0 0 .4rem; font-size: 1.0625rem; font-weight: 750; }
-        .jeju-snow-note p { margin: 0; font-size: .9375rem; line-height: 1.55; }
-        .jeju-snow-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+        .jeju-snow-note h2 { margin: 0 0 .15rem; font-size: .9375rem; font-weight: 750; }
+        .jeju-snow-note p { margin: 0; font-size: .875rem; line-height: 1.45; }
+        .jeju-snow-links { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .35rem; }
         .jeju-snow-links a {
             display: inline-flex;
             align-items: center;
             justify-content: center;
             min-height: 44px;
             max-width: 100%;
-            padding: .375rem .625rem;
+            padding: .2rem .45rem;
             color: #30274c;
             background: #fff;
             border: 1px solid #d8c88c;
@@ -680,6 +679,10 @@
         .jeju-snow-links a:first-child { color: #fff; background: #423654; border-color: #423654; }
         .jeju-snow-links a:hover { text-decoration: underline; }
         .jeju-snow-links a:focus-visible { outline: 2px solid #432e70; outline-offset: 2px; }
+        .jeju-snow-help { margin-top: .2rem; }
+        .jeju-snow-help summary { width: fit-content; padding: .15rem 0; font-size: .8125rem; cursor: pointer; }
+        .jeju-snow-help p { margin-top: .3rem; }
+        .jeju-snow-help a { text-decoration: underline; }
         .shopping-route-launch { display: inline-flex; align-items: center; gap: 6px; margin-top: 9px; padding: 7px 10px; border-radius: 999px; color: #16324f; background: #fff4cf; border: 1px solid #f1d891; font-size: 10px; font-weight: 900; }
         .shopping-map-scroll { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 12px; background: #f7edda; }
         .shopping-map-legend { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
@@ -1126,13 +1129,18 @@
                 
                 <aside v-if="showJejuSnowNote" id="jeju-snow-note"
                        class="jeju-snow-note" aria-labelledby="jeju-snow-note-title">
-                    <h2 id="jeju-snow-note-title">追雪查詢</h2>
-                    <p>先看 1100 公路有沒有積雪，再確認 1139 公路的小型車能否通行。山區預報請選漢拏山（한라산）。</p>
+                    <h2 id="jeju-snow-note-title">1100 高地賞雪</h2>
+                    <p role="status">{{ jejuSnowForecastText }}</p>
                     <nav class="jeju-snow-links" aria-label="濟州追雪官方網站">
-                        <a href="https://www.jeju.go.kr/tool/halla/cctv_05.html" target="_blank" rel="noopener noreferrer">1100 公路即時雪況</a>
-                        <a href="https://www.jjpolice.go.kr/jjpolice/notice/traffic.htm" target="_blank" rel="noopener noreferrer">濟州道路管制</a>
-                        <a href="https://www.weather.go.kr/w/forecast/life/mountain.do" target="_blank" rel="noopener noreferrer">山區天氣預報</a>
+                        <a v-if="jejuSnowParkingLink" :href="jejuSnowParkingLink.href" :data-naver-app="jejuSnowParkingLink.appUrl || null" target="_blank" rel="noopener noreferrer">NAVER 停車</a>
+                        <a href="https://www.jeju.go.kr/tool/halla/cctv_05.html" target="_blank" rel="noopener noreferrer">看雪況</a>
+                        <a href="https://www.jjpolice.go.kr/jjpolice/notice/traffic.htm" target="_blank" rel="noopener noreferrer">查路況</a>
                     </nav>
+                    <details class="jeju-snow-help">
+                        <summary>中文路況對照</summary>
+                        <p>找 1100 公路（1139）的「小型車（소형）」列。正常（정상）＝可通行，雪鏈（체인）＝須裝雪鏈，管制（통제）＝暫停通行。查看頁首更新時間。</p>
+                        <p>較遠日期的預報可能變動。地面積雪以即時影像為準。<a href="https://www.weather.go.kr/w/forecast/life/mountain.do" target="_blank" rel="noopener noreferrer">韓國氣象廳</a> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">預報來源 Open-Meteo</a></p>
+                    </details>
                 </aside>
 
                 <div id="itinerary-list" class="space-y-0 pl-2">
@@ -1509,6 +1517,7 @@
         const ROOM_PARAM = (pageParams.get('room') || '').trim().toLowerCase();
         const OPEN_SNOW_NOTE = pageParams.get('card') === 'snow';
         const JEJU_TRIP_ID = 't_jeju_20261217';
+        const JEJU_HIGHLAND = { lat: 33.3577959, lon: 126.4624949 };
         const hasJejuSnowDrive = day => Array.isArray(day?.items) && day.items.some(item => item.id === 'jeju-snow-drive-1100');
         let roomParamApplied = false;
         
@@ -1634,7 +1643,59 @@
                     if (!Array.isArray(day.items)) day.items = []; 
                     return day; 
                 });
-                const showJejuSnowNote = computed(() => currentTripId.value === JEJU_TRIP_ID && hasJejuSnowDrive(currentDay.value));
+                const jejuSnowDrive = computed(() => currentTripId.value === JEJU_TRIP_ID
+                    ? currentDay.value.items.find(item => item.id === 'jeju-snow-drive-1100')
+                    : null);
+                const showJejuSnowNote = computed(() => Boolean(jejuSnowDrive.value));
+                const jejuSnowParkingLink = computed(() => {
+                    const stop = jejuSnowDrive.value;
+                    const point = stop && TripMapLinks.coordinates(stop);
+                    if (!point) return null;
+                    const link = TripMapLinks.build({ ...stop, isManualPin: true }, { mapProvider: 'naver' }, window.location.href);
+                    if (point.lat === JEJU_HIGHLAND.lat && point.lon === JEJU_HIGHLAND.lon) {
+                        link.href = 'https://map.naver.com/p/entry/place/1231313602';
+                    }
+                    return link;
+                });
+                const jejuSnowForecast = ref(null);
+                const jejuSnowForecastStatus = ref('idle');
+                let jejuSnowForecastCheckedAt = 0;
+                const loadJejuSnowForecast = async () => {
+                    if (!showJejuSnowNote.value || jejuSnowForecastStatus.value === 'loading' || Date.now() - jejuSnowForecastCheckedAt < 600000) return;
+                    jejuSnowForecastStatus.value = 'loading';
+                    try {
+                        const url = new URL('https://api.open-meteo.com/v1/forecast');
+                        url.search = new URLSearchParams({
+                            latitude: JEJU_HIGHLAND.lat, longitude: JEJU_HIGHLAND.lon, elevation: '1100',
+                            daily: 'temperature_2m_min,temperature_2m_max,snowfall_sum',
+                            timezone: 'Asia/Seoul', forecast_days: '16'
+                        });
+                        const response = await fetch(url);
+                        if (!response.ok) throw new Error('Forecast unavailable');
+                        const { daily } = await response.json();
+                        if (!Array.isArray(daily?.time)) throw new Error('Forecast unavailable');
+                        jejuSnowForecast.value = daily;
+                        jejuSnowForecastCheckedAt = Date.now();
+                        jejuSnowForecastStatus.value = 'ready';
+                    } catch {
+                        jejuSnowForecastStatus.value = 'unavailable';
+                    }
+                };
+                const jejuSnowForecastText = computed(() => {
+                    const daily = jejuSnowForecast.value;
+                    if (jejuSnowForecastStatus.value === 'unavailable') return '山區預報暫時讀不到，可先看即時雪況。';
+                    if (!daily) return '讀取山區預報中…';
+                    const date = currentDay.value.fullDate;
+                    const index = daily.time.indexOf(date);
+                    const low = daily.temperature_2m_min?.[index];
+                    const high = daily.temperature_2m_max?.[index];
+                    const snowfall = daily.snowfall_sum?.[index];
+                    const label = date.slice(5).replace('-', '/');
+                    if (![low, high, snowfall].every(Number.isFinite)) return `${label} 的山區預報尚未提供。`;
+                    const snow = snowfall > 0 ? `預估降雪 ${snowfall.toLocaleString('zh-TW', { maximumFractionDigits: 2 })} 公分` : '暫無降雪預報';
+                    return `${label} 預報 ${Math.round(low)}～${Math.round(high)}°C · ${snow}`;
+                });
+                watch(showJejuSnowNote, loadJejuSnowForecast);
                 const sortedFlights = computed(() => flights.value);
                 const tripOrderList = computed(() => { 
                     if(tripOrder.value.length === 0) return Object.keys(allTrips.value); 
@@ -2772,6 +2833,7 @@
 
                 const updateDayWhenReturning = () => {
                     if (document.visibilityState !== 'visible' || !loadedTripId) return;
+                    loadJejuSnowForecast();
                     const date = getTodayDateKey(settings.location);
                     if (date === todayDateKey.value) return;
                     todayDateKey.value = date;
@@ -2785,7 +2847,7 @@
                     viewMode, loading, loadingText, isConnected, showSettings, showTripList, syncMessage,
                     retryTripSync, downloadSyncDraft, acceptLatestTrip,
                     settings, flights, newFlight, sortedFlights,
-                    days, currentDayIdx, currentDay, todayDateKey, showJejuSnowNote,
+                    days, currentDayIdx, currentDay, todayDateKey, showJejuSnowNote, jejuSnowParkingLink, jejuSnowForecastText,
                     expenses, newExpense, totalExpense, totalExpenseTwd, estimatedTwdCount, splitCalculation, expenseFormError, ledgerSelectedPerson, editingExpenseTarget,editingItineraryExpense,
                     ledgerTab,showExpenseForm,ledgerSelectedAccount,ledgerGroups,ledgerPayments,ledgerContext,ledgerGroupForm,ledgerGroupError,ledgerGroupOpen,repaymentForm,repaymentOpen,repaymentError,
                     ledgerMatches,expenseSections,ledgerAllocationLabel,ledgerAllocationDetails,ledgerVisiblePeople,toggleAllocationTarget,setLedgerAllocationMode,openLedgerGroup,saveLedgerGroup,deleteLedgerGroup,openRepayment,saveRepayment,deleteRepayment,openNewLedgerExpense,removeLedgerParticipant,
