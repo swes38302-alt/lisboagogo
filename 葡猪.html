@@ -648,6 +648,38 @@
         .shopping-store-number { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 50%; color: white; background: #16324f; font-size: 11px; font-weight: 900; }
         .shopping-store-name { min-width: 0; font-size: 11px; line-height: 1.2; font-weight: 850; }
         .shopping-store-hours { text-align: right; font-size: 9px; line-height: 1.15; color: #64748b; font-weight: 700; }
+        .jeju-snow-note {
+            position: relative;
+            margin: 0 0 1.25rem;
+            padding: .95rem 1rem 1rem;
+            color: #30314b;
+            background: #fffbeb;
+            border: 1px solid #eadcaa;
+            border-radius: 4px 13px 13px 4px;
+            box-shadow: 0 3px 8px rgb(74 56 28 / 8%);
+            overflow-wrap: anywhere;
+        }
+        .jeju-snow-note h2 { margin: 0 0 .4rem; font-size: 1.0625rem; font-weight: 750; }
+        .jeju-snow-note p { margin: 0; font-size: .9375rem; line-height: 1.55; }
+        .jeju-snow-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+        .jeju-snow-links a {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            max-width: 100%;
+            padding: .375rem .625rem;
+            color: #30274c;
+            background: #fff;
+            border: 1px solid #d8c88c;
+            border-radius: .45rem;
+            font-size: .875rem;
+            font-weight: 700;
+            text-decoration: none;
+        }
+        .jeju-snow-links a:first-child { color: #fff; background: #423654; border-color: #423654; }
+        .jeju-snow-links a:hover { text-decoration: underline; }
+        .jeju-snow-links a:focus-visible { outline: 2px solid #432e70; outline-offset: 2px; }
         .shopping-route-launch { display: inline-flex; align-items: center; gap: 6px; margin-top: 9px; padding: 7px 10px; border-radius: 999px; color: #16324f; background: #fff4cf; border: 1px solid #f1d891; font-size: 10px; font-weight: 900; }
         .shopping-map-scroll { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 12px; background: #f7edda; }
         .shopping-map-legend { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
@@ -1092,6 +1124,17 @@
                     <button v-if="currentDay.fullDate === '2026-09-12'" @click="showShoppingRoute = true" class="shopping-route-launch"><i class="ph-bold ph-map-trifold"></i> 開啟互動購物動線 <i class="ph-bold ph-arrow-right"></i></button>
                 </div>
                 
+                <aside v-if="currentTripId === 't_jeju_20261217' && currentDay.items.some(item => item.id === 'jeju-snow-drive-1100')"
+                       class="jeju-snow-note" aria-labelledby="jeju-snow-note-title">
+                    <h2 id="jeju-snow-note-title">追雪查詢</h2>
+                    <p>先看 1100 公路有沒有積雪，再確認 1139 公路的小型車能否通行。山區預報請選漢拏山（한라산）。</p>
+                    <nav class="jeju-snow-links" aria-label="濟州追雪官方網站">
+                        <a href="https://www.jeju.go.kr/tool/halla/cctv_05.html" target="_blank" rel="noopener noreferrer">1100 公路即時雪況</a>
+                        <a href="https://www.jjpolice.go.kr/jjpolice/notice/traffic.htm" target="_blank" rel="noopener noreferrer">濟州道路管制</a>
+                        <a href="https://www.weather.go.kr/w/forecast/life/mountain.do" target="_blank" rel="noopener noreferrer">山區天氣預報</a>
+                    </nav>
+                </aside>
+
                 <div id="itinerary-list" class="space-y-0 pl-2">
                     <div v-for="(item, idx) in currentDay.items" :key="item.id" class="itinerary-wrapper relative group" :class="[(item.connected || isConnectedToPrev(idx)) ? 'mb-0' : 'mb-5']" :data-id="idx">
                         <div class="p-3 shadow-sm bg-white relative flex gap-3 border border-slate-100 rounded-xl" :class="[isConnectedToNext(idx) ? 'card-connected-bottom' : '', isConnectedToPrev(idx) ? 'card-connected-top' : '', (isConnectedToNext(idx) || isConnectedToPrev(idx)) ? 'card-dashed-border' : '', getMealCardClass(item)]">
