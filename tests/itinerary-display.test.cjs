@@ -25,7 +25,7 @@ assert(html.includes('>開始</span>'));assert(html.includes('>時間資訊</spa
 assert(html.includes('aria-label="新增費用欄位"'));assert(html.includes('aria-label="新增時間資訊欄位"'));
 const uiStart=html.indexOf('const itineraryFieldExpansion =');
 const uiEnd=html.indexOf('const vaultEnvelope =',uiStart);
-const context={reactive:x=>x,currentTripId:{value:'trip-A'},currentDay:{value:{fullDate:'2026-10-28',items:[sample]}},isReadOnly:{value:false},resizeAllTextareas(){},...api};
+const context={reactive:x=>x,currentTripId:{value:'trip-A'},activeBackupId:{value:''},currentDay:{value:{fullDate:'2026-10-28',items:[sample]}},isReadOnly:{value:false},resizeAllTextareas(){},...api};
 const ui=vm.runInNewContext(html.slice(uiStart,uiEnd)+'\n({isItineraryFieldOpen,setItineraryFieldOpen,clearItineraryFieldExpansion})',context);
 assert.equal(ui.isItineraryFieldOpen(sample,'fee'),false);
 ui.setItineraryFieldOpen(sample,'fee',true);assert.equal(ui.isItineraryFieldOpen(sample,'fee'),true);

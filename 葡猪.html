@@ -55,7 +55,7 @@
         .text-theme-main { color: var(--theme-primary); transition: color 0.5s ease; }
 
         .locked-mode input:not(.vault-browse), .locked-mode textarea, .locked-mode select,
-        .locked-mode button:not(.unlock-btn):not(.lock-toggle-btn):not(.vault-browse):not(.ledger-browse), .locked-mode [data-edit-action] {
+        .locked-mode button:not(.unlock-btn):not(.lock-toggle-btn):not(.vault-browse):not(.ledger-browse):not(.plan-browse), .locked-mode [data-edit-action] {
             pointer-events: none; opacity: 0.7; cursor: not-allowed !important;
         }
         .locked-mode .drag-handle, .locked-mode .trip-drag-handle { display: none; }
@@ -1106,26 +1106,43 @@
             <div v-show="viewMode === 'plan'" class="p-4 pb-20">
                 <div v-if="days.length > 0" class="sticky-header mb-6">
                     <div class="flex overflow-x-auto hide-scroll space-x-2 items-center">
-                        <div v-for="(day, index) in days" :key="index" @click="currentDayIdx = index" class="date-card shrink-0 w-12 h-16 rounded-xl flex flex-col items-center justify-center cursor-pointer" :class="[currentDayIdx === index ? 'active' : 'text-slate-400', day.fullDate === todayDateKey ? 'today' : '']">
+                        <div v-for="(day, index) in days" :key="index" @click="selectDateDay(index)" class="date-card shrink-0 w-12 h-16 rounded-xl flex flex-col items-center justify-center cursor-pointer" :class="[!activeBackupId && currentDayIdx === index ? 'active' : 'text-slate-400', day.fullDate === todayDateKey ? 'today' : '']">
                             <span class="text-[10px] font-bold opacity-70" :class="day.fullDate === todayDateKey ? 'today-label' : ''">{{ day.fullDate === todayDateKey ? '今天' : `D${index + 1}` }}</span>
                             <span class="text-base font-black leading-none mt-0.5">{{ new Date(day.fullDate).getDate() }}</span>
                             <span class="weekday-abbr mt-0.5">{{ getWeekdayAbbr(day.fullDate) }}</span>
                         </div>
+                        <button v-for="(plan, index) in backupPlans" :key="plan.id" type="button" @click="selectBackupPlan(plan.id)" class="date-card plan-browse shrink-0 w-14 h-16 rounded-xl flex flex-col items-center justify-center" :class="activeBackupId === plan.id ? 'active' : 'text-slate-400'" :aria-label="'備案' + (index + 1) + '：' + plan.title" :aria-pressed="activeBackupId === plan.id">
+                            <span class="text-[10px] font-bold opacity-70">備案</span><span class="text-base font-black leading-none mt-0.5">{{ index + 1 }}</span><span class="weekday-abbr mt-0.5">{{ plan.shortLabel || '替代路線' }}</span>
+                        </button>
                         <button @click="addDay" class="shrink-0 w-10 h-16 rounded-xl border-2 border-dashed text-slate-300 flex items-center justify-center hover:bg-white hover:text-theme-main"><i class="ph-bold ph-plus"></i></button>
+                        <button v-if="!isReadOnly" @click="addBackupPlan" type="button" aria-label="新增備案" class="shrink-0 w-14 h-16 rounded-xl border-2 border-dashed text-slate-400 text-[10px] font-bold hover:bg-white hover:text-theme-main">＋備案</button>
                     </div>
                 </div>
                 
                 <div class="bg-white p-3 rounded-xl shadow-sm mb-4 border border-slate-100">
                     <div class="flex justify-between items-center">
-                        <div class="flex items-center gap-2">
+                        <div v-if="!activeBackupId" class="flex items-center gap-2">
                             <date-field :disabled="isReadOnly" v-model="currentDay.fullDate" label="行程日期" @change="sortDays()" class="text-xs text-slate-500 bg-transparent border-none p-0"></date-field>
                             <span class="text-xs text-slate-300 font-bold">{{ getWeekdayAbbr(currentDay.fullDate) }}</span>
                         </div>
+                        <span v-else class="text-xs font-bold text-purple-600">備案 {{ activeBackupNumber }} · 尚未套用至日期</span>
                         <button @click="confirmAndDeleteDay" class="text-slate-300 hover:text-red-400"><i class="ph-bold ph-trash"></i></button>
                     </div>
                     <input :disabled="isReadOnly" v-model="currentDay.title" class="text-lg font-black w-full border-none p-0 text-slate-700 focus:ring-0" placeholder="設定本日主題">
+                    <div v-if="activeBackupId" class="mt-2 text-xs text-slate-500 leading-relaxed">
+                        <p v-if="isReadOnly" class="whitespace-pre-wrap">{{ currentDay.trigger }}</p>
+                        <textarea v-else :disabled="isReadOnly" v-model="currentDay.trigger" @input="autoResize($event)" rows="2" aria-label="備案適用條件" placeholder="何時改走這條路線？" class="auto-textarea w-full bg-slate-50 rounded-lg p-2 text-xs leading-relaxed"></textarea>
+                        <p class="mt-1 text-[10px] text-slate-400">備案獨立保存，不會改動正式日期，也不計入分帳。</p>
+                    </div>
                     <button v-if="currentDay.fullDate === '2026-09-12'" @click="showShoppingRoute = true" class="shopping-route-launch"><i class="ph-bold ph-map-trifold"></i> 開啟互動購物動線 <i class="ph-bold ph-arrow-right"></i></button>
                 </div>
+                <details v-if="settings.diningWishes?.length" class="bg-white p-3 rounded-xl shadow-sm mb-4 border border-slate-100">
+                    <summary class="text-sm font-bold text-slate-600 cursor-pointer">🍽️ 本趟想吃 · 餐廳與安排狀態</summary>
+                    <div v-for="wish in settings.diningWishes" :key="wish.id" class="flex gap-2 items-start mt-3 text-xs">
+                        <div class="flex-1 min-w-0"><div class="font-bold text-slate-700">{{ wish.title }}</div><div class="text-slate-500 leading-relaxed mt-1 whitespace-pre-wrap">{{ wish.note }}</div></div>
+                        <a v-if="wish.location" :href="getExternalMapUrl(wish)" :data-naver-app="getExternalMapAppUrl(wish) || null" target="_blank" rel="noopener noreferrer" class="btn-gmap" :aria-label="'查看' + wish.title + '地圖'"><i class="ph-bold ph-navigation-arrow"></i></a>
+                    </div>
+                </details>
                 
                 <aside v-if="showJejuSnowNote" id="jeju-snow-note"
                        class="jeju-snow-note" aria-labelledby="jeju-snow-note-title">
@@ -1162,6 +1179,7 @@
                                         <div v-if="isReadOnly" class="itinerary-title-readonly font-bold text-sm text-slate-800 leading-relaxed break-words whitespace-pre-wrap mt-1">{{ item.activity || '行程名稱待填' }}</div>
                                         <textarea v-else :disabled="isReadOnly" v-model="item.activity" @input="autoResize($event)" rows="1" aria-label="行程名稱" class="auto-textarea font-bold text-sm border-none p-0 w-full bg-transparent placeholder-slate-400 focus:ring-0 text-slate-800 leading-relaxed mt-1" placeholder="行程名稱"></textarea>
                                         <span v-if="getMealSlot(item)" class="meal-slot-badge" :class="getMealCardClass(item)">{{ getMealSlot(item) }}</span>
+                                        <span v-if="item.optional" class="inline-block text-[10px] font-bold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5 mt-1 ml-1">有時間再去</span>
                                     </div>
                                     <div v-if="!isReadOnly" class="flex items-center gap-1 ml-1"><i class="ph-bold ph-dots-six-vertical drag-handle text-xl text-slate-300 hover:text-theme-main"></i><button @click="deleteItem(idx)" class="text-slate-200 hover:text-red-400 p-1"><i class="ph-bold ph-x"></i></button></div>
                                 </div>
@@ -1226,11 +1244,12 @@
             <!-- Map View -->
             <div v-show="viewMode === 'map'" class="h-full flex flex-col relative w-full">
                 <div v-if="days.length > 0" class="map-day-selector hide-scroll">
-                    <div v-for="(day, index) in days" :key="index" @click="switchMapDay(index)" class="map-day-btn" :class="currentDayIdx === index ? 'active' : ''">
+                    <div v-for="(day, index) in days" :key="index" @click="switchMapDay(index)" class="map-day-btn" :class="!activeBackupId && currentDayIdx === index ? 'active' : ''">
                         <span>D{{ index + 1 }}</span>
                         <span class="map-day-number">{{ new Date(day.fullDate).getDate() }}</span>
                         <span class="text-[8px] font-bold opacity-70">{{ getWeekdayAbbr(day.fullDate) }}</span>
                     </div>
+                    <button v-for="(plan, index) in backupPlans" :key="plan.id" type="button" @click="selectBackupPlan(plan.id)" class="map-day-btn plan-browse" :class="activeBackupId === plan.id ? 'active' : ''"><span>備案</span><span class="map-day-number">{{ index + 1 }}</span><span class="text-[8px] font-bold opacity-70">{{ plan.shortLabel || '替代路線' }}</span></button>
                 </div>
                 <div id="map" class="flex-1"></div>
                 <div class="map-toolbar">
@@ -1528,6 +1547,17 @@
                 const settings = reactive({ name: '新旅程', location: '', currency: '€', rate: 34.5, isLocked: false, password: '', themeColor: '', mapProvider: 'auto' });
                 const flights=ref([]), newFlight=reactive({dep:'TPE',arr:'LIS',depTime:'23:30',arrTime:'06:15',flightNumber:'CI000',nextDay:false,depDate:new Date().toISOString().split('T')[0]});
                 const currentDayIdx=ref(0), days=ref([{fullDate:new Date().toISOString().split('T')[0],title:'Day 1',items:[]}]);
+                const activeBackupId = ref('');
+                const backupPlans = computed(() => Array.isArray(settings.backupPlans) ? settings.backupPlans : []);
+                const activeBackupNumber = computed(() => backupPlans.value.findIndex(plan => plan.id === activeBackupId.value) + 1);
+                const selectDateDay = index => { cancelItineraryDrag(); activeBackupId.value = ''; currentDayIdx.value = index; };
+                const selectBackupPlan = id => { if (!backupPlans.value.some(plan => plan.id === id)) return; cancelItineraryDrag(); activeBackupId.value = id; };
+                const addBackupPlan = () => {
+                    if (isReadOnly.value) return;
+                    const id = 'backup-' + crypto.randomUUID();
+                    settings.backupPlans = [...backupPlans.value, { id, fullDate:'', title:'新備案', shortLabel:'替代路線', trigger:'', items:[] }];
+                    selectBackupPlan(id);
+                };
                 const todayDateKey=ref('');
                 let loadedTripId = null;
                 const getTodayDateKey = location => {
@@ -1562,7 +1592,7 @@
                 const showShoppingRoute = ref(false), selectedShoppingStore = ref(null);
                 // UI-only expansion: never write empty fields into the shared trip.
                 const itineraryFieldExpansion = reactive({});
-                const itineraryFieldKey = (item, field) => JSON.stringify([currentTripId.value, currentDay.value.fullDate, item.id ?? currentDay.value.items.indexOf(item), field]);
+                const itineraryFieldKey = (item, field) => JSON.stringify([currentTripId.value, activeBackupId.value || currentDay.value.fullDate, item.id ?? currentDay.value.items.indexOf(item), field]);
                 const isItineraryFieldOpen = (item, field) => (field === 'fee' ? hasItineraryFee(item) : hasItineraryDetailValue(item.openTime)) || !!itineraryFieldExpansion[itineraryFieldKey(item, field)];
                 const setItineraryFieldOpen = (item, field, open) => {
                     if (isReadOnly.value || !['fee', 'time'].includes(field)) return;
@@ -1638,7 +1668,7 @@
                 const manualPinTargetItem = ref(null);
 
                 const currentDay = computed(() => { 
-                    const day = days.value[currentDayIdx.value]; 
+                    const day = backupPlans.value.find(plan => plan.id === activeBackupId.value) || days.value[currentDayIdx.value];
                     if (!day) return { fullDate: '', title: '', items: [] }; 
                     if (!Array.isArray(day.items)) day.items = []; 
                     return day; 
@@ -2472,6 +2502,7 @@
                     vaultEnvelope.value = incomingVault;
                     Object.keys(settings).forEach(key => { if (!(key in data.settings)) delete settings[key]; });
                     Object.assign(settings, data.settings);
+                    if (!sameTrip || !backupPlans.value.some(plan => plan.id === activeBackupId.value)) activeBackupId.value = '';
                     flights.value = TripSync.clone(data.flights);
                     days.value = TripSync.clone(data.days);
                     days.value.sort((a, b) => String(a.fullDate || '').localeCompare(String(b.fullDate || '')));
@@ -2525,6 +2556,10 @@
                     if (loadedTripId === currentTripId.value && currentDay.value.fullDate) localStorage.setItem(`lastDay:${currentTripId.value}`, currentDay.value.fullDate);
                     initSortable(); resizeAllTextareas(); if (viewMode.value === 'map') nextTick(() => drawRoute());
                 });
+                watch(activeBackupId, () => {
+                    cancelItineraryDrag(); clearItineraryFieldExpansion(); initSortable(); resizeAllTextareas();
+                    if (viewMode.value === 'map') nextTick(() => drawRoute());
+                }, { flush:'sync' });
                 watch(() => currentDay.value.fullDate, date => {
                     if (loadedTripId === currentTripId.value && date) localStorage.setItem(`lastDay:${currentTripId.value}`, date);
                 });
@@ -2539,10 +2574,19 @@
                 const sortDays = (targetDate = null) => { const currentDate = targetDate || currentDay.value?.fullDate; days.value.sort((a, b) => new Date(a.fullDate) - new Date(b.fullDate)); if (currentDate) { const newIndex = days.value.findIndex(d => d.fullDate === currentDate); if (newIndex !== -1) currentDayIdx.value = newIndex; } };
                 const addFlight = () => { if(isReadOnly.value) return; flights.value.push({id:Date.now(), ...newFlight, connected:false}); };
                 const removeFlight = id => flights.value = flights.value.filter(x => x.id !== id);
-                const addDay = () => { if(isReadOnly.value) return; let lastDate = days.value.length > 0 ? days.value[days.value.length - 1].fullDate : new Date().toISOString().split('T')[0]; const d = new Date(lastDate); d.setDate(d.getDate() + 1); const newDate = d.toISOString().split('T')[0]; days.value.push({ fullDate: newDate, title: '', items: [] }); sortDays(newDate); };
+                const addDay = () => { if(isReadOnly.value) return; activeBackupId.value = ''; let lastDate = days.value.length > 0 ? days.value[days.value.length - 1].fullDate : new Date().toISOString().split('T')[0]; const d = new Date(lastDate); d.setDate(d.getDate() + 1); const newDate = d.toISOString().split('T')[0]; days.value.push({ fullDate: newDate, title: '', items: [] }); sortDays(newDate); };
                 const addItem = () => { if(isReadOnly.value) return; if (!currentDay.value?.items) return; currentDay.value.items.push({ id: Date.now(), time: '10:00', type: 'spot', activity: '', location: '', connected: false, error: false, isManualPin: false, lat: null, lon: null }); nextTick(() => { resizeAllTextareas(); initSortable(); }); };
                 const deleteItem = i => { if(isReadOnly.value) return; currentDay.value.items.splice(i, 1); nextTick(() => initSortable()); };
-                const confirmAndDeleteDay = async () => { if(isReadOnly.value) return; if(confirm('Delete Day?')) { const backedUp = await createAutomaticBackup('before-delete-day', currentTripId.value, true); if(!backedUp) { alert('自動備份失敗，已取消刪除。'); return; } days.value.splice(currentDayIdx.value, 1); currentDayIdx.value = Math.max(0, currentDayIdx.value - 1); } };
+                const confirmAndDeleteDay = async () => {
+                    if(isReadOnly.value) return;
+                    const tripId = currentTripId.value, backupId = activeBackupId.value, date = currentDay.value.fullDate;
+                    if(!confirm(backupId ? '刪除此備案？不會刪除正式日期行程。' : '刪除此日期行程？')) return;
+                    const backedUp = await createAutomaticBackup(backupId ? 'before-delete-backup-plan' : 'before-delete-day', tripId, true);
+                    if(!backedUp) { alert('自動備份失敗，已取消刪除。'); return; }
+                    if(isReadOnly.value || currentTripId.value !== tripId) return;
+                    if(backupId) { settings.backupPlans = backupPlans.value.filter(plan => plan.id !== backupId); if(activeBackupId.value === backupId) activeBackupId.value = ''; }
+                    else { const index = days.value.findIndex(day => day.fullDate === date); if(index >= 0) days.value.splice(index, 1); currentDayIdx.value = Math.max(0, Math.min(currentDayIdx.value, days.value.length - 1)); }
+                };
                 const addParticipant = () => { if(isReadOnly.value) return; const name=newParticipant.value.trim();if(name&&!participants.value.includes(name)){participants.value.push(name);newParticipant.value='';} };
                 const startEditingParticipant = (idx, name) => { if(isReadOnly.value) return; editingParticipantIdx.value = idx; editingParticipantName.value = name; };
                 const finishEditingParticipant = (idx) => {
@@ -2782,7 +2826,7 @@
                     return L.divIcon({ html: `<div class="pin-wrapper ${isManual ? 'manual-pin-icon' : ''}"><div class="pin-main" style="background-color:${isManual ? '#8B5CF6' : bgColor}"><i class="ph-bold ${iconClass}"></i></div><div class="pin-badge">${idx + 1}</div></div>`, className: '', iconSize: [36, 36], iconAnchor: [18, 18], popupAnchor: [0, -20] });
                 };
 
-                const createPopupContent = (item, dayIdx) => {
+                const createPopupContent = (item, dayIdx, backupNumber = 0) => {
                     const escapeHtml = (value) => String(value ?? '').replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
                     const type = TYPES_LIST.find(x => x.val === item.type);
                     const bgColor = type?.bg?.match(/\[([^\]]+)\]/)?.[1] || '#64748b';
@@ -2800,15 +2844,18 @@
                     const externalMapLinks = getExternalMapLinks(item);
                     const gmapUrl = externalMapLinks.href;
                     const mapAppAttribute = externalMapLinks.appUrl ? ` data-naver-app="${escapeHtml(externalMapLinks.appUrl)}"` : '';
-                    return `<div class="map-popup-card" style="--header-color-1: ${headerColor1}; --header-color-2: ${headerColor2};"><div class="map-popup-header"><div class="map-popup-header-icon">${escapeHtml(emoji)}</div><div class="map-popup-header-content"><div class="map-popup-title">${escapeHtml(item.activity || '未命名地點')}</div><div class="map-popup-time"><i class="ph-bold ph-clock"></i> ${escapeHtml(item.time || '--:--')} · D${dayIdx + 1} · ${escapeHtml(typeName)}</div></div></div><div class="map-popup-body"><div class="map-popup-location"><i class="ph-fill ph-map-pin" style="color:${item.isManualPin ? '#8B5CF6' : '#14B8A6'}"></i><span>${escapeHtml(item.location || '未設定地址')}</span></div>${metaHtml ? `<div class="map-popup-meta">${metaHtml}</div>` : ''}${noteHtml}<div class="map-popup-actions">${gmapUrl !== '#' ? `<a href="${escapeHtml(gmapUrl)}"${mapAppAttribute} target="_blank" rel="noopener noreferrer" class="map-popup-btn map-popup-btn-secondary"><i class="ph-bold ph-navigation-arrow"></i> ${escapeHtml(externalMapLinks.label)}</a>` : ''}</div></div></div>`;
+                    const planLabel = backupNumber ? `備案 ${backupNumber}` : `D${dayIdx + 1}`;
+                    return `<div class="map-popup-card" style="--header-color-1: ${headerColor1}; --header-color-2: ${headerColor2};"><div class="map-popup-header"><div class="map-popup-header-icon">${escapeHtml(emoji)}</div><div class="map-popup-header-content"><div class="map-popup-title">${escapeHtml(item.activity || '未命名地點')}</div><div class="map-popup-time"><i class="ph-bold ph-clock"></i> ${escapeHtml(item.time || '--:--')} · ${escapeHtml(planLabel)} · ${escapeHtml(typeName)}</div></div></div><div class="map-popup-body"><div class="map-popup-location"><i class="ph-fill ph-map-pin" style="color:${item.isManualPin ? '#8B5CF6' : '#14B8A6'}"></i><span>${escapeHtml(item.location || '未設定地址')}</span></div>${metaHtml ? `<div class="map-popup-meta">${metaHtml}</div>` : ''}${noteHtml}<div class="map-popup-actions">${gmapUrl !== '#' ? `<a href="${escapeHtml(gmapUrl)}"${mapAppAttribute} target="_blank" rel="noopener noreferrer" class="map-popup-btn map-popup-btn-secondary"><i class="ph-bold ph-navigation-arrow"></i> ${escapeHtml(externalMapLinks.label)}</a>` : ''}</div></div></div>`;
                 };
 
+                let mapDrawVersion = 0;
                 const drawRoute = async () => {
+                    const version = ++mapDrawVersion, day = currentDay.value, dayIndex = currentDayIdx.value, backupNumber = activeBackupNumber.value;
                     initializeMap();
                     markersLayer.clearLayers();
-                    const items = currentDay.value.items || [];
+                    const items = day.items || [];
                     const validItems = items.filter(x => x.location?.trim() || (x.isManualPin && x.lat && x.lon));
-                    if (!validItems.length) return;
+                    if (!validItems.length) { loading.value = false; return; }
                     loading.value = true; loadingText.value = '載入地圖中...';
                     const points = [];
                     for (let i = 0; i < validItems.length; i++) {
@@ -2816,19 +2863,20 @@
                         if (item.isManualPin && item.lat && item.lon) { lat = item.lat; lon = item.lon; }
                         else if (item.lat && item.lon && item.cachedLoc === item.location) { lat = item.lat; lon = item.lon; }
                         else {
-                            try { const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(item.location)}&format=json&limit=1`); const d = await r.json(); if (d.length) { lat = parseFloat(d[0].lat); lon = parseFloat(d[0].lon); item.lat = lat; item.lon = lon; item.cachedLoc = item.location; } } catch (e) { console.error('Geocoding error:', e); }
+                            try { const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(item.location)}&format=json&limit=1`); const d = await r.json(); if (version !== mapDrawVersion) return; if (d.length) { lat = parseFloat(d[0].lat); lon = parseFloat(d[0].lon); item.lat = lat; item.lon = lon; item.cachedLoc = item.location; } } catch (e) { console.error('Geocoding error:', e); }
                         }
+                        if (version !== mapDrawVersion) return;
                         if (lat && lon) { const originalIdx = items.indexOf(item); points.push({ lat, lon, item, idx: originalIdx }); }
                     }
                     const bounds = [];
-                    points.forEach((pt, i) => { const marker = L.marker([pt.lat, pt.lon], { icon: getAdvancedIcon(pt.item, pt.idx) }).addTo(markersLayer); marker.bindPopup(createPopupContent(pt.item, currentDayIdx.value), { maxWidth: 300, className: 'custom-popup' }); bounds.push([pt.lat, pt.lon]); });
+                    points.forEach((pt, i) => { const marker = L.marker([pt.lat, pt.lon], { icon: getAdvancedIcon(pt.item, pt.idx) }).addTo(markersLayer); marker.bindPopup(createPopupContent(pt.item, dayIndex, backupNumber), { maxWidth: 300, className: 'custom-popup' }); bounds.push([pt.lat, pt.lon]); });
                     for (let i = 0; i < points.length - 1; i++) { const start = points[i]; const end = points[i + 1]; const curvePoints = getCurvePoints(start.lat, start.lon, end.lat, end.lon, i); L.polyline(curvePoints, { color: '#DC2626', weight: 3, dashArray: '10, 10', opacity: 0.7, lineCap: 'round' }).addTo(markersLayer); }
                     if (bounds.length) { map.fitBounds(bounds, { padding: [80, 80] }); }
                     loading.value = false;
                 };
 
                 const getCurvePoints = (lat1, lon1, lat2, lon2, idx) => { const midLat = (lat1 + lat2) / 2; const midLon = (lon1 + lon2) / 2; const dx = lat2 - lat1; const dy = lon2 - lon1; const curvePower = 0.15; const side = idx % 2 === 0 ? 1 : -1; const cx = midLat - dy * curvePower * side; const cy = midLon + dx * curvePower * side; const points = []; for (let t = 0; t <= 1; t += 0.05) { const lat = Math.pow(1-t, 2) * lat1 + 2 * (1-t) * t * cx + Math.pow(t, 2) * lat2; const lon = Math.pow(1-t, 2) * lon1 + 2 * (1-t) * t * cy + Math.pow(t, 2) * lon2; points.push([lat, lon]); } return points; };
-                const switchMapDay = (index) => { currentDayIdx.value = index; nextTick(() => drawRoute()); };
+                const switchMapDay = (index) => { selectDateDay(index); nextTick(() => drawRoute()); };
                 const locateUser = () => { if (!navigator.geolocation) { alert('您的瀏覽器不支援定位功能'); return; } loading.value = true; loadingText.value = '正在定位中...'; navigator.geolocation.getCurrentPosition((position) => { const { latitude, longitude } = position.coords; if (userMarker) map.removeLayer(userMarker); userMarker = L.marker([latitude, longitude], { icon: L.divIcon({ html: '<div style="width:40px;height:40px;background:#3B82F6;border:4px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,0.3)"><i class="ph-fill ph-navigation-arrow text-white text-lg"></i></div>', className: '', iconSize: [40, 40], iconAnchor: [20, 20] }) }).addTo(map).bindPopup("<b>📍 我的位置</b>").openPopup(); map.flyTo([latitude, longitude], 16, { duration: 1.5 }); loading.value = false; }, (error) => { loading.value = false; alert('❌ 定位失敗'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }); };
 
                 const updateDayWhenReturning = () => {
@@ -2847,7 +2895,7 @@
                     viewMode, loading, loadingText, isConnected, showSettings, showTripList, syncMessage,
                     retryTripSync, downloadSyncDraft, acceptLatestTrip,
                     settings, flights, newFlight, sortedFlights,
-                    days, currentDayIdx, currentDay, todayDateKey, showJejuSnowNote, jejuSnowParkingLink, jejuSnowForecastText,
+                    days, currentDayIdx, currentDay, todayDateKey, activeBackupId, activeBackupNumber, backupPlans, selectDateDay, selectBackupPlan, addBackupPlan, showJejuSnowNote, jejuSnowParkingLink, jejuSnowForecastText,
                     expenses, newExpense, totalExpense, totalExpenseTwd, estimatedTwdCount, splitCalculation, expenseFormError, ledgerSelectedPerson, editingExpenseTarget,editingItineraryExpense,
                     ledgerTab,showExpenseForm,ledgerSelectedAccount,ledgerGroups,ledgerPayments,ledgerContext,ledgerGroupForm,ledgerGroupError,ledgerGroupOpen,repaymentForm,repaymentOpen,repaymentError,
                     ledgerMatches,expenseSections,ledgerAllocationLabel,ledgerAllocationDetails,ledgerVisiblePeople,toggleAllocationTarget,setLedgerAllocationMode,openLedgerGroup,saveLedgerGroup,deleteLedgerGroup,openRepayment,saveRepayment,deleteRepayment,openNewLedgerExpense,removeLedgerParticipant,
