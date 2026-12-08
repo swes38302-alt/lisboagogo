@@ -23,6 +23,19 @@ assert(html.includes('v-model="item.ticket"'));assert(html.includes('v-model="it
 assert(html.includes('itinerary-title-readonly'));assert(html.includes('itinerary-note-readonly'));
 assert(html.includes('>開始</span>'));assert(html.includes('>時間資訊</span>'));
 assert(html.includes('aria-label="新增費用欄位"'));assert(html.includes('aria-label="新增時間資訊欄位"'));
+for (const [value,label] of [['item.activity','行程名稱'],['item.location','行程地點'],['item.note','行程備註'],['item.openTime','時間資訊'],['currentDay.trigger','備案適用條件']]) {
+    const editor=html.slice(html.indexOf('v-model="'+value+'"')-220,html.indexOf('v-model="'+value+'"')+270);
+    assert(editor.includes('growing-field') && editor.includes(':data-value="'+value));
+    assert(editor.includes('aria-label="'+label+'"'));
+}
+assert(html.includes('content: attr(data-value) " "; visibility: hidden;'));
+assert(!html.includes('resizeAllTextareas'));
+const finishLocationEdit=vm.runInNewContext(html.slice(html.indexOf('const finishLocationEdit ='),html.indexOf('const getWeekdayAbbr ='))+'\nfinishLocationEdit');
+let committed=0;
+const key={preventDefault(){committed++},target:{blur(){committed++}}};
+finishLocationEdit({...key,isComposing:true});finishLocationEdit({...key,keyCode:229});
+assert.equal(committed,0);
+finishLocationEdit(key);assert.equal(committed,2);
 const uiStart=html.indexOf('const itineraryFieldExpansion =');
 const uiEnd=html.indexOf('const vaultEnvelope =',uiStart);
 const context={reactive:x=>x,currentTripId:{value:'trip-A'},activeBackupId:{value:''},currentDay:{value:{fullDate:'2026-10-28',items:[sample]}},isReadOnly:{value:false},resizeAllTextareas(){},...api};
