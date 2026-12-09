@@ -16,7 +16,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
-    <script src="assets/trip-sync.js?v=20261111-family1"></script>
+    <script src="assets/trip-sync.js?v=20261209-resume1"></script>
     <script src="assets/family-ledger.js?v=20261111-style2"></script>
     <script src="assets/amount-expression.js?v=20261111-calc1"></script>
     <link rel="stylesheet" href="assets/family-ledger.css?v=20261111-inline1">
@@ -1567,12 +1567,15 @@
         const JEJU_TRIP_ID = 't_jeju_20261217';
         const JEJU_HIGHLAND = { lat: 33.3577959, lon: 126.4624949 };
         const hasJejuSnowDrive = day => Array.isArray(day?.items) && day.items.some(item => item.id === 'jeju-snow-drive-1100');
-        let roomParamApplied = false;
+        const PINNED_ROOM = OPEN_SNOW_NOTE || pageParams.get('open') === '1';
         
         const app = createApp({
             setup() {
                 const viewMode=ref('plan'), loading=ref(false), loadingText=ref(''), isConnected=ref(false), showSettings=ref(false), showTripList=ref(false);
-                const allTrips=ref({}), currentTripId=ref(localStorage.getItem('currentTripId')||null), tripOrder=ref([]);
+                const stored = key => { try { return localStorage.getItem(key) || ''; } catch { return ''; } };
+                const remember = (key,value) => { try { localStorage.setItem(key,value); } catch {} };
+                const allTrips=ref({}), currentTripId=ref(null), tripOrder=ref([]);
+                let startupApplied = false;
                 const settings = reactive({ name: '新旅程', location: '', currency: '€', rate: 34.5, isLocked: false, password: '', themeColor: '', mapProvider: 'auto' });
                 const flights=ref([]), newFlight=reactive({dep:'TPE',arr:'LIS',depTime:'23:30',arrTime:'06:15',flightNumber:'CI000',nextDay:false,depDate:new Date().toISOString().split('T')[0]});
                 const currentDayIdx=ref(0), days=ref([{fullDate:new Date().toISOString().split('T')[0],title:'Day 1',items:[]}]);
@@ -1589,12 +1592,15 @@
                 };
                 const todayDateKey=ref('');
                 let loadedTripId = null;
-                const getTodayDateKey = location => {
-                    const isJapan = /tokyo|japan|osaka|東京|大阪|日本/i.test(String(location || ''));
-                    const isKorea = /korea|jeju|seoul|韓國|濟州|首爾/i.test(String(location || ''));
-                    const parts = new Intl.DateTimeFormat('en-US', { timeZone:isJapan ? 'Asia/Tokyo' : isKorea ? 'Asia/Seoul' : undefined, year:'numeric', month:'2-digit', day:'2-digit' }).formatToParts(new Date());
-                    const value = type => parts.find(part => part.type === type)?.value || '';
-                    return `${value('year')}-${value('month')}-${value('day')}`;
+                const getTodayDateKey = () => TripSync.tripToday(settings);
+                const saveLastPosition = () => {
+                    const id = loadedTripId;
+                    if (!id || id !== currentTripId.value) return;
+                    remember('currentTripId', id);
+                    const date = days.value[currentDayIdx.value]?.fullDate;
+                    if (date) remember(`lastDay:${id}`, date);
+                    remember(`lastView:${id}`, viewMode.value);
+                    remember(`lastBackup:${id}`, activeBackupId.value);
                 };
                 const centerSelectedDay = () => nextTick(() => {
                     const strip = document.querySelector('.date-card.active')?.parentElement;
@@ -2466,36 +2472,22 @@
                         db.ref('tripOrder').on('value', s => { if(s.val()) tripOrder.value = s.val(); }); 
                         db.ref('trips').on('value', s => {
                             allTrips.value = s.val() || {};
-                            if(!roomParamApplied && ROOM_PARAM) {
-                                const requestedId = Object.keys(allTrips.value).find(id => {
-                                    const trip = allTrips.value[id] || {};
-                                    const roomCode = String(trip.settings?.roomCode || '').trim().toLowerCase();
-                                    return id.toLowerCase() === ROOM_PARAM || roomCode === ROOM_PARAM;
-                                });
-                                roomParamApplied = true;
-                                if(requestedId) {
-                                    currentTripId.value = requestedId;
-                                    localStorage.setItem('currentTripId', requestedId);
-                                    loadCurrentTripData();
-                                    if (OPEN_SNOW_NOTE && requestedId === JEJU_TRIP_ID) {
-                                        const snowDayIndex = days.value.findIndex(hasJejuSnowDrive);
-                                        if (snowDayIndex >= 0) {
-                                            currentDayIdx.value = snowDayIndex;
-                                            viewMode.value = 'plan';
-                                            centerSelectedDay();
-                                            nextTick(() => document.getElementById('jeju-snow-note')?.scrollIntoView({ block: 'nearest' }));
-                                        }
+                            const first = !startupApplied;
+                            if (first || !allTrips.value[currentTripId.value]) {
+                                const nextId = TripSync.openTrip({trips:allTrips.value,savedId:stored('currentTripId'),
+                                    room:first?ROOM_PARAM:'',pinned:first&&PINNED_ROOM,order:tripOrder.value});
+                                startupApplied = true;
+                                if (!nextId) { createNewTrip(); return; }
+                                currentTripId.value = nextId;
+                                loadCurrentTripData({preferToday:first && !OPEN_SNOW_NOTE});
+                                if (first && OPEN_SNOW_NOTE && nextId === JEJU_TRIP_ID) {
+                                    const snow = days.value.findIndex(hasJejuSnowDrive);
+                                    if (snow >= 0) {
+                                        selectDateDay(snow); viewMode.value = 'plan'; centerSelectedDay();
+                                        nextTick(() => document.getElementById('jeju-snow-note')?.scrollIntoView({block:'nearest'}));
                                     }
-                                    return;
                                 }
-                            }
-                            const savedId = localStorage.getItem('currentTripId');
-                            if(savedId && allTrips.value[savedId]) { currentTripId.value = savedId; loadCurrentTripData(); } 
-                            else if(!currentTripId.value || !allTrips.value[currentTripId.value]) { 
-                                const firstId = Object.keys(allTrips.value)[0]; 
-                                if(firstId) { currentTripId.value = firstId; localStorage.setItem('currentTripId', firstId); loadCurrentTripData(); } 
-                                else { createNewTrip(); } 
-                            } else { loadCurrentTripData(); } 
+                            } else loadCurrentTripData();
                         }); 
                     } else createNewTrip(); 
                 };
@@ -2503,12 +2495,12 @@
                 const createNewTrip = () => { 
                     const id = 't_' + Date.now(); 
                     const d = { settings: {name:'My Travel', location:'', currency:'€', rate:34.5, isLocked:false, password:'', themeColor:'', mapProvider:'auto'}, days: [{fullDate:new Date().toISOString().split('T')[0], title:'Day 1', items:[]}], participants:[], todos:[] };
-                    allTrips.value[id] = d; currentTripId.value = id; localStorage.setItem('currentTripId', id); 
+                    allTrips.value[id] = d; currentTripId.value = id; remember('currentTripId', id);
                     if(db) { db.ref('trips/' + id).set(d); const newOrder = [id, ...tripOrder.value]; tripOrder.value = newOrder; db.ref('tripOrder').set(newOrder); } 
                     loadCurrentTripData(); return id; 
                 };
                 
-                const loadCurrentTripData = () => {
+                const loadCurrentTripData = ({preferToday=false}={}) => {
                     if (itineraryDragSession) { deferredDragTripReload = currentTripId.value; return; }
                     const t = allTrips.value[currentTripId.value]; if(!t) return;
                     const tripId = currentTripId.value;
@@ -2522,7 +2514,7 @@
                     applyingTripData = true;
                     try {
                     const sameTrip = loadedTripId === tripId;
-                    const selectedDate = sameTrip ? days.value[currentDayIdx.value]?.fullDate : null;
+                    const keep = sameTrip ? {date:days.value[currentDayIdx.value]?.fullDate,view:viewMode.value,backup:activeBackupId.value} : null;
                     const incomingVault = t.vault || null;
                     const tripChanged = vaultSessionTripId !== currentTripId.value;
                     if (tripChanged) {
@@ -2534,23 +2526,17 @@
                     vaultEnvelope.value = incomingVault;
                     Object.keys(settings).forEach(key => { if (!(key in data.settings)) delete settings[key]; });
                     Object.assign(settings, data.settings);
-                    if (!sameTrip || !backupPlans.value.some(plan => plan.id === activeBackupId.value)) activeBackupId.value = '';
                     flights.value = TripSync.clone(data.flights);
                     days.value = TripSync.clone(data.days);
                     days.value.sort((a, b) => String(a.fullDate || '').localeCompare(String(b.fullDate || '')));
-                    todayDateKey.value = getTodayDateKey(t.settings?.location);
-                    const savedDate = localStorage.getItem(`lastDay:${tripId}`);
-                    const recentDays = days.value.filter(day => day.fullDate && day.fullDate <= todayDateKey.value);
-                    const fallbackDate = recentDays.at(-1)?.fullDate || days.value[0]?.fullDate;
-                    const targetDate = sameTrip ? selectedDate : (days.value.some(day => day.fullDate === todayDateKey.value) ? todayDateKey.value : (days.value.some(day => day.fullDate === savedDate) ? savedDate : fallbackDate));
-                    currentDayIdx.value = Math.max(0, days.value.findIndex(day => day.fullDate === targetDate));
-                    if (days.value[currentDayIdx.value]?.fullDate) localStorage.setItem(`lastDay:${tripId}`, days.value[currentDayIdx.value].fullDate);
-                    if (!sameTrip) {
-                        const savedView = localStorage.getItem(`lastView:${tripId}`);
-                        viewMode.value = targetDate === todayDateKey.value ? 'plan' : (['flight','plan','map','voucher','todo','money'].includes(savedView) ? savedView : 'plan');
-                        localStorage.setItem(`lastView:${tripId}`, viewMode.value);
-                    }
+                    todayDateKey.value = getTodayDateKey();
+                    const position = TripSync.openView({days:days.value,backups:backupPlans.value,today:todayDateKey.value,preferToday,keep,
+                        saved:{date:stored(`lastDay:${tripId}`),view:stored(`lastView:${tripId}`),backup:stored(`lastBackup:${tripId}`)}});
+                    currentDayIdx.value = Math.max(0,days.value.findIndex(day=>day.fullDate===position.date));
+                    viewMode.value = position.view;
+                    activeBackupId.value = position.backup;
                     loadedTripId = tripId;
+                    saveLastPosition();
                     participants.value = TripSync.clone(data.participants); expenses.value = TripSync.clone(data.expenses); todos.value = TripSync.clone(data.todos);
                     applyGlobalTheme(false); initSortable();
                     centerSelectedDay();
@@ -2558,14 +2544,14 @@
                     persistDraft(tripId, state); scheduleTripSave(tripId);
                 };
                 
-                const updateRoomParam = id => {
-                    const roomCode = allTrips.value[id]?.settings?.roomCode || id;
+                const clearPinnedRoom = () => {
                     const url = new URL(window.location.href);
-                    url.searchParams.set('room', roomCode);
+                    if (!['room','open','card'].some(key=>url.searchParams.has(key))) return;
+                    for (const key of ['room','open','card']) url.searchParams.delete(key);
                     window.history.replaceState({}, '', url);
                 };
 
-                const switchTrip = id => { currentTripId.value = id; localStorage.setItem('currentTripId', id); currentDayIdx.value = 0; loadCurrentTripData(); updateRoomParam(id); showTripList.value = false; };
+                const switchTrip = id => { if(!allTrips.value[id])return; saveLastPosition(); currentTripId.value = id; loadCurrentTripData(); clearPinnedRoom(); showTripList.value = false; };
 
                 const deleteTrip = async id => {
                     if(confirm('Delete?')) {
@@ -2579,22 +2565,21 @@
 
                 watch(viewMode, (newVal) => {
                     if (newVal !== 'plan') cancelItineraryDrag();
-                    if (loadedTripId === currentTripId.value) localStorage.setItem(`lastView:${currentTripId.value}`, newVal);
+                    saveLastPosition();
                     if (newVal === 'map') { nextTick(() => { setTimeout(() => { initializeMap(); map.invalidateSize(); drawRoute(); }, 100); }); }
                     if (newVal === 'plan') { initSortable(); centerSelectedDay(); }
                 });
                 watch(currentDayIdx, () => {
                     if (itineraryDragSession && currentDay.value.fullDate !== itineraryDragSession.date) cancelItineraryDrag();
-                    if (loadedTripId === currentTripId.value && currentDay.value.fullDate) localStorage.setItem(`lastDay:${currentTripId.value}`, currentDay.value.fullDate);
+                    saveLastPosition();
                     initSortable(); if (viewMode.value === 'map') nextTick(() => drawRoute());
                 });
                 watch(activeBackupId, () => {
                     cancelItineraryDrag(); clearItineraryFieldExpansion(); initSortable();
+                    if (!applyingTripData) saveLastPosition();
                     if (viewMode.value === 'map') nextTick(() => drawRoute());
                 }, { flush:'sync' });
-                watch(() => currentDay.value.fullDate, date => {
-                    if (loadedTripId === currentTripId.value && date) localStorage.setItem(`lastDay:${currentTripId.value}`, date);
-                });
+                watch(() => days.value[currentDayIdx.value]?.fullDate, saveLastPosition);
                 watch(showTripList, v => { if(v) initTripSortable(); });
                 watch([days, expenses, settings, participants, todos, flights], () => {
                     if(!db || applyingTripData || !currentTripId.value || loadedTripId !== currentTripId.value) return;
@@ -2914,14 +2899,14 @@
                 const updateDayWhenReturning = () => {
                     if (document.visibilityState !== 'visible' || !loadedTripId) return;
                     loadJejuSnowForecast();
-                    const date = getTodayDateKey(settings.location);
+                    const date = getTodayDateKey();
                     if (date === todayDateKey.value) return;
                     todayDateKey.value = date;
                     const index = days.value.findIndex(day => day.fullDate === date);
-                    if (index >= 0) { currentDayIdx.value = index; viewMode.value = 'plan'; centerSelectedDay(); }
+                    if (index >= 0) { selectDateDay(index); viewMode.value = 'plan'; centerSelectedDay(); }
                 };
-                onMounted(() => { document.addEventListener('click', externalMapNavigation.handleClick); syncData(); applyGlobalTheme(false); document.addEventListener('visibilitychange', updateDayWhenReturning); document.addEventListener('visibilitychange', handleDragVisibility); document.addEventListener('touchcancel', cancelItineraryDrag); window.addEventListener?.('blur', cancelItineraryDrag); });
-                onUnmounted(() => { document.removeEventListener('click', externalMapNavigation.handleClick); externalMapNavigation.dispose(); cancelItineraryDrag(); sortableInstance?.destroy(); document.removeEventListener('visibilitychange', updateDayWhenReturning); document.removeEventListener('visibilitychange', handleDragVisibility); document.removeEventListener('touchcancel', cancelItineraryDrag); window.removeEventListener?.('blur', cancelItineraryDrag); });
+                onMounted(() => { document.addEventListener('click', externalMapNavigation.handleClick); syncData(); applyGlobalTheme(false); document.addEventListener('visibilitychange', updateDayWhenReturning); document.addEventListener('visibilitychange', handleDragVisibility); document.addEventListener('touchcancel', cancelItineraryDrag); window.addEventListener?.('blur', cancelItineraryDrag); window.addEventListener('pagehide',saveLastPosition); });
+                onUnmounted(() => { document.removeEventListener('click', externalMapNavigation.handleClick); externalMapNavigation.dispose(); cancelItineraryDrag(); sortableInstance?.destroy(); document.removeEventListener('visibilitychange', updateDayWhenReturning); document.removeEventListener('visibilitychange', handleDragVisibility); document.removeEventListener('touchcancel', cancelItineraryDrag); window.removeEventListener?.('blur', cancelItineraryDrag); window.removeEventListener('pagehide',saveLastPosition); });
                 
                 return {
                     viewMode, loading, loadingText, isConnected, showSettings, showTripList, syncMessage,

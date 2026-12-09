@@ -62,6 +62,53 @@
         const value = visit(base, local, remote, '');
         return { value, conflicts };
     };
-    root.TripSync = { clone, equal, editable, merge };
+    const views = ['flight','plan','map','voucher','todo','money'];
+    const dateKey = (date, zone) => {
+        const parts = new Intl.DateTimeFormat('en-US', {timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+        const read = type => parts.find(p=>p.type===type)?.value;
+        return `${read('year')}-${read('month')}-${read('day')}`;
+    };
+    const tripToday = (settings={}, date=new Date()) => {
+        if(typeof settings.timeZone==='string'){
+            try{return dateKey(date,settings.timeZone);}catch{}
+        }
+        const place = `${settings.location||''} ${settings.name||''}`;
+        const namedZones = [
+            [/jeju|korea|seoul|busan|韓國|濟州|济州|首爾|釜山/i,'Asia/Seoul'],
+            [/japan|osaka|tokyo|kyoto|okinawa|日本|大阪|東京|京都|沖繩/i,'Asia/Tokyo'],
+            [/lisbon|portugal|lisboa|葡萄牙|里斯本/i,'Europe/Lisbon'],
+            [/london|united kingdom|英國|倫敦/i,'Europe/London'],
+            [/prague|czech|布拉格|捷克/i,'Europe/Prague'],
+            [/italy|rome|venice|義大利|羅馬|威尼斯/i,'Europe/Rome'],
+            [/austria|vienna|奧地利|維也納/i,'Europe/Vienna'],
+            [/hungary|budapest|匈牙利|布達佩斯/i,'Europe/Budapest'],
+        ];
+        return dateKey(date,namedZones.find(([pattern])=>pattern.test(place))?.[1] || 'Asia/Taipei');
+    };
+    const dateList = trip => (Array.isArray(trip?.days) ? trip.days : []).map(d=>d?.fullDate).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d || '')).sort();
+    const openTrip = ({trips={},savedId='',room='',pinned=false,order=[],now=new Date()}={}) => {
+        const known = id=>Object.prototype.hasOwnProperty.call(trips,id) && trips[id];
+        const list = [...new Set([...(Array.isArray(order)?order:[]),...Object.keys(trips)])].filter(known);
+        const requested = room ? list.find(id=>id.toLowerCase()===room || String(trips[id]?.settings?.roomCode||'').trim().toLowerCase()===room) : '';
+        if(pinned && requested) return requested;
+        const info = list.map(id=>({id,today:tripToday(trips[id]?.settings,now),dates:dateList(trips[id])}));
+        const active=info.filter(x=>x.dates[0]<=x.today && x.today<=x.dates.at(-1));
+        if(active.length) return active.find(x=>x.id===savedId)?.id || active.find(x=>x.id===requested)?.id || active[0].id;
+        if(known(savedId)) return savedId;
+        if(requested) return requested;
+        const upcoming=info.filter(x=>x.dates[0]>x.today).sort((a,b)=>a.dates[0].localeCompare(b.dates[0]));
+        const past=info.filter(x=>x.dates.at(-1)<x.today).sort((a,b)=>b.dates.at(-1).localeCompare(a.dates.at(-1)));
+        return upcoming[0]?.id || past[0]?.id || list[0] || null;
+    };
+    const openView = ({days=[],backups=[],today='',preferToday=false,saved={},keep=null}={}) => {
+        const dates=days.map(d=>d.fullDate).filter(Boolean), has=x=>dates.includes(x);
+        const fallback=dates.filter(d=>d<=today).at(-1) || dates[0] || '';
+        const goodBackup = id=>backups.some(b=>b.id===id)?id:'';
+        if(keep) return {date:has(keep.date)?keep.date:fallback,view:keep.view,backup:goodBackup(keep.backup)};
+        if(preferToday && has(today)) return {date:today,view:'plan',backup:''};
+        const view=views.includes(saved.view)?saved.view:'plan';
+        return {date:has(saved.date)?saved.date:fallback,view,backup:['plan','map'].includes(view)?goodBackup(saved.backup):''};
+    };
+    root.TripSync = { clone, equal, editable, merge, tripToday, openTrip, openView };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.TripSync;
 })(globalThis);
