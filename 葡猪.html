@@ -1225,6 +1225,10 @@
                                         <textarea :disabled="isReadOnly" v-model="item.note" rows="1" aria-label="行程備註" class="placeholder-orange-300" placeholder="備註..."></textarea>
                                     </div>
                                 </div>
+                                <nav v-if="item.accessNotice === 'seogwipo-yongmeori'" class="jeju-snow-links" aria-label="龍頭海岸開放資訊">
+                                    <a href="https://www.instagram.com/6sot_official/" target="_blank" rel="noopener noreferrer">查今日開放時間 ↗</a>
+                                    <a href="https://eticket.seogwipo.go.kr/contents?bmcode=dragon" target="_blank" rel="noopener noreferrer">西歸浦市官方說明 ↗</a>
+                                </nav>
                                 <div v-if="hasItineraryFee(item) || hasItineraryDetailValue(item.openTime) || (!isReadOnly && (isItineraryFieldOpen(item, 'fee') || isItineraryFieldOpen(item, 'time')))" class="itinerary-details mt-3 p-2 bg-slate-50 rounded-lg flex flex-col gap-2">
                                      <div v-if="!isReadOnly && isItineraryFieldOpen(item, 'fee')" class="flex items-center gap-2 flex-wrap">
                                         <div class="flex items-center gap-2 shrink-0"><span class="text-xs font-bold text-slate-500 whitespace-nowrap">費用</span><input :disabled="isReadOnly" v-model="item.ticket" aria-label="行程費用" class="clean-input w-16 text-xs font-bold text-slate-700 placeholder-slate-400" placeholder="選填"></div>
