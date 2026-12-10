@@ -41,7 +41,7 @@
         return out;
     };
     let lastEnvelope='',lastKey='',latest;
-    const cacheName='jeju-companion-encrypted:v1:'+config.channel;
+    const cacheName='jeju-companion-encrypted:v2:'+config.channel;
     const staleMessage='即時連線暫不可用，以下是最近備份，會繼續嘗試更新。';
     const requestError=(code)=>Object.assign(new Error(code),{code});
     async function fetchEnvelope(url,limit){
@@ -111,7 +111,7 @@
         const secret=key();
         if(!validKey(secret)||!globalThis.crypto?.subtle)return null;
         const value=await newest(cachedCandidates(secret));
-        return value?use(value,secret,false):null;
+        return value?{...use(value,secret,false),message:'先顯示最近備份，正在確認有沒有更新。'}:null;
     }
     function subscribe(refresh){
         if(!validKey(key()) || !('EventSource' in window))return ()=>{};
