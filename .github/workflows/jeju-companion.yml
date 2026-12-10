@@ -2,6 +2,12 @@ name: Refresh Jeju companion share
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/jeju-share-*.js'
+      - 'tools/publish-jeju-companion.cjs'
+      - '.github/workflows/jeju-companion.yml'
   schedule:
     - cron: '7,17,27,37,47,57 * * * *'
 

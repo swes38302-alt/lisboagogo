@@ -56,8 +56,16 @@
         latest={...snapshot,updated:envelope.updated};
         return latest;
     }
+    function subscribe(refresh){
+        if(!validKey(key()) || !('EventSource' in window))return ()=>{};
+        const stream=new EventSource(config.endpoint);
+        const changed=()=>refresh();
+        stream.addEventListener('put',changed);
+        stream.addEventListener('patch',changed);
+        return ()=>stream.close();
+    }
     globalThis.JejuShareAccess={
-        load,fragment,get hasKey(){return validKey(key());},
+        load,fragment,subscribe,get hasKey(){return validKey(key());},
         activePage:()=>values().get('page')||'',
         hashFor:page=>{const p=new URLSearchParams(),secret=key();if(validKey(secret))p.set('k',secret);if(page)p.set('page',page);return '#'+p.toString();}
     };

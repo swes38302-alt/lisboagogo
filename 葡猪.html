@@ -23,7 +23,8 @@
     <script src="assets/map-links.js?v=20261210-manual-pin"></script>
     <script src="assets/jeju-share-config.js"></script>
     <script src="assets/jeju-share-crypto.js"></script>
-    <script src="assets/jeju-share-publish.js"></script>
+    <script src="assets/jeju-share-queue.js?v=1"></script>
+    <script src="assets/jeju-share-publish.js?v=20261210-sync2"></script>
     <script src="assets/date-display.js?v=20261109"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
     
@@ -797,6 +798,7 @@
             <p>{{ syncMessage }}</p>
             <div class="flex gap-3 mt-1.5"><button @click="downloadSyncDraft" class="font-bold underline">下載草稿</button><button @click="retryTripSync" class="font-bold underline">重試同步</button><button @click="acceptLatestTrip" class="font-bold underline">載入最新</button></div>
         </div>
+        <p v-if="jejuCompanionStatusText" class="mx-3 mt-2 text-[11px] text-slate-600" role="status">{{ jejuCompanionStatusText }}</p>
 
         <div v-if="credentialPreview" class="vault-viewer" role="dialog" aria-modal="true" aria-labelledby="vault-preview-title" @keydown.esc.stop="closeCredentialPreview" @keydown="handleCredentialPreviewKey">
             <div class="vault-viewer-bar">
@@ -1889,6 +1891,17 @@
                 let itineraryDragSession = null, deferredDragTripReload = null, sortableInitQueued = false;
                 const syncStates = new Map();
                 const syncMessage = ref('');
+                const jejuCompanionStatus = ref('');
+                const jejuCompanionStatusText = computed(() => currentTripId.value !== JEJU_TRIP_ID || showTripList.value ? '' : ({
+                    pending:'行程已儲存，等待更新同行版…',
+                    publishing:'行程已儲存，正在更新同行版…',
+                    retrying:'行程已儲存；同行版暫未更新，會自動重試。',
+                    offline:'同行版等待網路，恢復連線後會自動更新。',
+                    published:'同行版已更新'
+                }[jejuCompanionStatus.value] || ''));
+                const observeJejuCompanion = (id, trip) => { if(id === JEJU_TRIP_ID) window.JejuCompanionPublish?.observe(trip); };
+                const wakeJejuCompanion = () => { if(currentTripId.value === JEJU_TRIP_ID) window.JejuCompanionPublish?.wake(); };
+                const refreshJejuCompanionVisibility = () => { if(document.visibilityState === 'visible') wakeJejuCompanion(); };
                 const draftKey = id => `travelDraft:v1:${id}`;
                 const captureEditable = () => TripSync.editable({ days: days.value, expenses: expenses.value, settings, participants: participants.value, todos: todos.value, flights: flights.value });
                 const persistDraft = (id, state) => {
@@ -1944,8 +1957,8 @@
                             const rebased = TripSync.merge(draft, state.draft, acknowledged);
                             state.base = acknowledged; state.draft = rebased.value; state.conflicts = rebased.conflicts;
                             allTrips.value[id] = result.snapshot.val();
+                            observeJejuCompanion(id,allTrips.value[id]);
                             if (currentTripId.value === id) loadCurrentTripData();
-                            if (id === JEJU_TRIP_ID) window.JejuCompanionPublish?.queue();
                         }
                     } catch (error) {
                         console.warn('Trip save paused:', error);
@@ -2482,7 +2495,10 @@
                     if(db) {
                         db.ref('.info/connected').on('value', s => {
                             isConnected.value = s.val() === true;
-                            if (isConnected.value) syncStates.forEach((state, id) => scheduleTripSave(id));
+                            if (isConnected.value) {
+                                syncStates.forEach((state, id) => scheduleTripSave(id));
+                                wakeJejuCompanion();
+                            }
                         });
                         db.ref('tripOrder').on('value', s => { if(s.val()) tripOrder.value = s.val(); }); 
                         db.ref('trips').on('value', s => {
@@ -2519,6 +2535,7 @@
                     if (itineraryDragSession) { deferredDragTripReload = currentTripId.value; return; }
                     const t = allTrips.value[currentTripId.value]; if(!t) return;
                     const tripId = currentTripId.value;
+                    observeJejuCompanion(tripId,t);
                     const incoming = TripSync.editable(t);
                     const state = getSyncState(tripId, incoming);
                     const merged = TripSync.merge(state.base, state.draft, incoming);
@@ -2920,11 +2937,11 @@
                     const index = days.value.findIndex(day => day.fullDate === date);
                     if (index >= 0) { selectDateDay(index); viewMode.value = 'plan'; centerSelectedDay(); }
                 };
-                onMounted(() => { document.addEventListener('click', externalMapNavigation.handleClick); syncData(); applyGlobalTheme(false); document.addEventListener('visibilitychange', updateDayWhenReturning); document.addEventListener('visibilitychange', handleDragVisibility); document.addEventListener('touchcancel', cancelItineraryDrag); window.addEventListener?.('blur', cancelItineraryDrag); window.addEventListener('pagehide',saveLastPosition); });
-                onUnmounted(() => { document.removeEventListener('click', externalMapNavigation.handleClick); externalMapNavigation.dispose(); cancelItineraryDrag(); sortableInstance?.destroy(); document.removeEventListener('visibilitychange', updateDayWhenReturning); document.removeEventListener('visibilitychange', handleDragVisibility); document.removeEventListener('touchcancel', cancelItineraryDrag); window.removeEventListener?.('blur', cancelItineraryDrag); window.removeEventListener('pagehide',saveLastPosition); });
+                onMounted(() => { window.JejuCompanionPublish?.start(status=>{jejuCompanionStatus.value=status;}); window.addEventListener('online',wakeJejuCompanion); document.addEventListener('visibilitychange',refreshJejuCompanionVisibility); document.addEventListener('click', externalMapNavigation.handleClick); syncData(); applyGlobalTheme(false); document.addEventListener('visibilitychange', updateDayWhenReturning); document.addEventListener('visibilitychange', handleDragVisibility); document.addEventListener('touchcancel', cancelItineraryDrag); window.addEventListener?.('blur', cancelItineraryDrag); window.addEventListener('pagehide',saveLastPosition); });
+                onUnmounted(() => { window.removeEventListener('online',wakeJejuCompanion); document.removeEventListener('visibilitychange',refreshJejuCompanionVisibility); document.removeEventListener('click', externalMapNavigation.handleClick); externalMapNavigation.dispose(); cancelItineraryDrag(); sortableInstance?.destroy(); document.removeEventListener('visibilitychange', updateDayWhenReturning); document.removeEventListener('visibilitychange', handleDragVisibility); document.removeEventListener('touchcancel', cancelItineraryDrag); window.removeEventListener?.('blur', cancelItineraryDrag); window.removeEventListener('pagehide',saveLastPosition); });
                 
                 return {
-                    viewMode, loading, loadingText, isConnected, showSettings, showTripList, syncMessage,
+                    viewMode, loading, loadingText, isConnected, showSettings, showTripList, syncMessage, jejuCompanionStatusText,
                     retryTripSync, downloadSyncDraft, acceptLatestTrip,
                     settings, flights, newFlight, sortedFlights,
                     days, currentDayIdx, currentDay, todayDateKey, activeBackupId, activeBackupNumber, backupPlans, selectDateDay, selectBackupPlan, addBackupPlan, showJejuSnowNote, jejuSnowParkingLink, jejuSnowForecastText,

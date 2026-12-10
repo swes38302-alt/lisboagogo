@@ -37,7 +37,7 @@ const conciseNote = (i) => {
 };
 const pin = i => {
   if (privateMarker.test(i.location || '') || privateMarker.test(i.activity || '')) return null;
-  if (!tidy(i.location, 400) && !maps.coordinates(i)) return null;
+  if (!tidy(i.location, 400) && !(i.isManualPin && maps.coordinates(i))) return null;
   const q = shortQueries[i.id] || undefined;
   const dest = exactPlaces[i.id] ? 'https://map.naver.com/p/entry/place/' + exactPlaces[i.id]
     : maps.build({...i, location: q || i.location}, {mapProvider:'naver'}).href;
@@ -272,40 +272,47 @@ function renderClassicFragments(groups, extras) {
     if(JSON.stringify(first)!==JSON.stringify(second))throw new Error('Trip changed during the read');
     return Object.fromEntries(fields.map((name,i)=>[name,second[i]]));
   }
-  let last='',running=null,timer;
+  let last='',lastEnvelope='',running=null;
   async function publish(){
     const previous=await fetch(config.endpoint,{headers:{'X-Firebase-ETag':'true'},cache:'no-store',signal:timeout()});
     const tag=previous.headers.get('etag');
     if(!previous.ok||!tag)throw new Error('Companion store unavailable');
-    await previous.body?.cancel();
+    const prior=await previous.json();
     const data=await readSources();
     const groups=project(data.days,data['settings/backupPlans']);
     const snapshot=renderClassicFragments(groups,projectSupplements(data));
     const content=JSON.stringify(snapshot);
-    if(last===content)return false;
+    if(last===content && lastEnvelope && prior?.sealed===lastEnvelope)return false;
     const envelope=await root.JejuShareCrypto.seal(snapshot,config);
-    const saved=await fetch(config.endpoint,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':tag},body:JSON.stringify(envelope),signal:timeout()});
+    const body=JSON.stringify(envelope);
+    const saved=await fetch(config.endpoint,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':tag},body,keepalive:body.length<60000,signal:timeout()});
     if(!saved.ok)throw new Error('Companion store write failed');
     const confirmed=await saved.json();
     if(confirmed.sealed!==envelope.sealed)throw new Error('Companion store did not confirm data');
     last=content;
+    lastEnvelope=confirmed.sealed;
     return true;
   }
   const publishLatest=()=>running??=publish().finally(()=>{running=null;});
-  let requested=0;
-  function queue(){
-    requested++;
-    clearTimeout(timer);
-    timer=setTimeout(async()=>{
-      const revision=requested;
-      try { if(running)await running.catch(()=>{});await publishLatest(); }
-      catch {
-        if(revision===requested){
-          await new Promise(resolve=>setTimeout(resolve,2500));
-          if(revision===requested)try{await publishLatest();}catch{console.warn('濟州唯讀分享稍後重試。');}
-        }
+  let queue,lastSource;
+  function start(status){
+    if(queue)return;
+    const storage='jeju-companion-outbox:v1:'+config.channel;
+    queue=root.JejuShareQueue.create({
+      publish:publishLatest,status,
+      online:()=>root.navigator?.onLine!==false,
+      remember:pending=>{
+        try{if(pending)localStorage.setItem(storage,'1');else localStorage.removeItem(storage);}catch{}
       }
-    },750);
+    });
+    try{if(localStorage.getItem(storage)==='1')queue.request();}catch{}
   }
-  root.JejuCompanionPublish={publishLatest,queue};
+  function observe(raw){
+    if(!raw?.days || !queue)return;
+    const projectionFields=[raw.days,raw.settings?.backupPlans,raw.flights,raw.expenses,raw.participants,raw.settings?.ledgerGroups,raw.settings?.ledgerPayments,raw.settings?.rate];
+    const fingerprint=JSON.stringify(projectionFields);
+    if(fingerprint!==lastSource){lastSource=fingerprint;queue.request();}
+    else if(queue.pending)queue.wake();
+  }
+  root.JejuCompanionPublish={publishLatest,start,observe,wake:()=>queue?.wake()};
 })(globalThis);
