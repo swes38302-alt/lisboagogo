@@ -79,6 +79,6 @@
         };
         return { handleClick, dispose };
     };
-    root.TripMapLinks = { isKoreanDestination, resolveProvider, providerLabel, coordinates, build, createNavigation };
+    root.TripMapLinks = { isKoreanDestination, resolveProvider, providerLabel, coordinates, safeNaverUrl, build, createNavigation };
     if (typeof module !== 'undefined' && module.exports) module.exports = root.TripMapLinks;
 })(globalThis);

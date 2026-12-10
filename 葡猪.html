@@ -20,7 +20,7 @@
     <script src="assets/family-ledger.js?v=20261111-style2"></script>
     <script src="assets/amount-expression.js?v=20261111-calc1"></script>
     <link rel="stylesheet" href="assets/family-ledger.css?v=20261111-inline1">
-    <script src="assets/map-links.js?v=20261109"></script>
+    <script src="assets/map-links.js?v=20261210-manual-pin"></script>
     <script src="assets/date-display.js?v=20261109"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
     
@@ -638,8 +638,10 @@
         .coord-tab.active { background: var(--theme-primary); color: white; border-color: var(--theme-primary); }
         .coord-tab i { font-size: 18px; }
         
-        .location-error-hint { display: flex; align-items: center; gap: 6px; font-size: 10px; color: #EF4444; margin-top: 4px; }
-        .location-error-hint button { background: #FEF2F2; border: 1px solid #FECACA; color: #DC2626; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 600; cursor: pointer; }
+        .location-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; margin: .125rem 0 0 1.25rem; font-size: 11px; }
+        .location-error-hint { color: #b91c1c; }
+        .location-pin-action { min-height: 32px; color: #5b3da1; font-weight: 650; text-underline-offset: 3px; }
+        .location-pin-action:hover, .location-pin-action:focus-visible { text-decoration: underline; }
         .manual-pin-badge { font-size: 9px; background: #8B5CF6; color: white; padding: 1px 5px; border-radius: 4px; font-weight: 600; }
 
         .shopping-route-modal { background: #fffaf0; width: min(94vw, 430px); height: 88vh; max-height: 780px; display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; box-shadow: 0 24px 70px rgba(15,23,42,.32); border: 1px solid #e7d8b8; }
@@ -932,34 +934,34 @@
         </div>
 
         <!-- 手動標記座標輸入彈窗 -->
-        <div v-if="showManualPinModal" class="modal-overlay" @click.self="cancelManualPin">
-            <div class="coord-input-modal">
-                <h3><i class="ph-fill ph-map-pin-plus text-theme-main"></i> 手動添加地點</h3>
+        <div v-if="showManualPinModal" class="modal-overlay" @click.self="cancelManualPin" @keydown.esc.stop="cancelManualPin">
+            <div class="coord-input-modal" role="dialog" aria-modal="true" aria-labelledby="manual-pin-title">
+                <h3 id="manual-pin-title"><i class="ph-fill ph-map-pin-plus text-theme-main"></i> {{ manualPinTargetItem ? '手動定位' : '手動新增地點' }}</h3>
                 <div class="coord-tabs">
-                    <div class="coord-tab" :class="{ active: manualPinMode === 'gmap' }" @click="manualPinMode = 'gmap'">
-                        <i class="ph-bold ph-link"></i><span>Google Map 連結</span>
-                    </div>
-                    <div class="coord-tab" :class="{ active: manualPinMode === 'coord' }" @click="manualPinMode = 'coord'">
+                    <button type="button" class="coord-tab" :class="{ active: manualPinMode === 'coord' }" :aria-pressed="manualPinMode === 'coord'" @click="manualPinMode = 'coord'">
                         <i class="ph-bold ph-crosshair"></i><span>經緯度座標</span>
-                    </div>
+                    </button>
+                    <button type="button" class="coord-tab" :class="{ active: manualPinMode === 'gmap' }" :aria-pressed="manualPinMode === 'gmap'" @click="manualPinMode = 'gmap'">
+                        <i class="ph-bold ph-link"></i><span>貼上連結或座標</span>
+                    </button>
                 </div>
                 <div v-if="manualPinMode === 'gmap'">
                     <div class="input-group">
-                        <label>貼上 Google Maps 連結或座標</label>
-                        <textarea v-model="manualPinData.gmapUrl" rows="3" placeholder="例如：&#10;https://maps.app.goo.gl/xxx&#10;或 38.7223, -9.1393&#10;或 38°43'20.3&quot;N 9°08'21.5&quot;W"></textarea>
+                        <label for="manual-pin-link">含座標的 Google Maps 網址，或直接貼上座標</label>
+                        <textarea id="manual-pin-link" v-model="manualPinData.gmapUrl" rows="3" placeholder="例如：&#10;38.7223, -9.1393&#10;或 38°43'20.3&quot;N 9°08'21.5&quot;W"></textarea>
                     </div>
-                    <p class="text-[10px] text-slate-400 mb-3"><i class="ph-bold ph-lightbulb text-amber-500"></i> 在 Google Maps 找到地點後，點「分享」複製連結貼上即可</p>
+                    <p class="text-[11px] text-slate-500 mb-3">短連結不含座標時，請改貼經緯度。NAVER 連結可直接貼在行程卡的地點欄。</p>
                 </div>
                 <div v-if="manualPinMode === 'coord'">
                     <div class="flex gap-3">
-                        <div class="input-group flex-1"><label>緯度 (Latitude)</label><input v-model="manualPinData.lat" type="text" placeholder="38.7223"></div>
-                        <div class="input-group flex-1"><label>經度 (Longitude)</label><input v-model="manualPinData.lon" type="text" placeholder="-9.1393"></div>
+                        <div class="input-group flex-1"><label for="manual-pin-lat">緯度 (Latitude)</label><input id="manual-pin-lat" v-model="manualPinData.lat" type="text" inputmode="decimal" placeholder="38.7223"></div>
+                        <div class="input-group flex-1"><label for="manual-pin-lon">經度 (Longitude)</label><input id="manual-pin-lon" v-model="manualPinData.lon" type="text" inputmode="decimal" placeholder="-9.1393"></div>
                     </div>
                 </div>
-                <div class="input-group"><label>地點名稱 <span class="text-red-400">*</span></label><input v-model="manualPinData.name" type="text" placeholder="例如：私房景點、朋友家"></div>
+                <div class="input-group"><label for="manual-pin-name">地點名稱 <span class="text-red-400">*</span></label><input id="manual-pin-name" v-model="manualPinData.name" type="text" placeholder="例如：私房景點、朋友家"></div>
                 <div class="flex gap-3 mt-4">
                     <button @click="cancelManualPin" class="flex-1 bg-slate-100 text-slate-600 py-3 rounded-lg font-bold">取消</button>
-                    <button @click="confirmManualPin" class="flex-1 bg-theme-main text-white py-3 rounded-lg font-bold flex items-center justify-center gap-2"><i class="ph-bold ph-check"></i> 確認添加</button>
+                    <button @click="confirmManualPin" class="flex-1 bg-theme-main text-white py-3 rounded-lg font-bold flex items-center justify-center gap-2"><i class="ph-bold ph-check"></i> {{ manualPinTargetItem ? '儲存定位' : '確認新增' }}</button>
                 </div>
             </div>
         </div>
@@ -1208,14 +1210,11 @@
                                         <span v-if="item.isManualPin" class="manual-pin-badge shrink-0">手動</span>
                                         <a v-if="item.location || (item.isManualPin && item.lat != null && item.lon != null)" :href="getExternalMapUrl(item)" :data-naver-app="getExternalMapAppUrl(item) || null" :title="mapProviderLabel" :aria-label="'使用 ' + mapProviderLabel + ' 開啟地點'" target="_blank" rel="noopener noreferrer" class="btn-gmap shrink-0"><i class="ph-bold ph-navigation-arrow"></i></a>
                                     </div>
-                                    <div v-if="item.error" class="location-error-hint">
-                                        <i class="ph-bold ph-warning"></i><span>地址搜尋不到</span>
-                                        <button @click="openManualPinForItem(item)">📍 手動標記</button>
-                                    </div>
-                                    <div v-if="item.isManualPin && item.lat && item.lon" class="text-[10px] text-purple-500 mt-1 flex items-center gap-1">
-                                        <i class="ph-bold ph-crosshair"></i>
-                                        <span>{{ Number(item.lat).toFixed(4) }}, {{ Number(item.lon).toFixed(4) }}</span>
-                                        <button @click="clearManualPin(item)" class="text-slate-400 hover:text-red-400 ml-1"><i class="ph-bold ph-x-circle text-xs"></i></button>
+                                    <div v-if="!isReadOnly || item.isManualPin || item.error" class="location-tools">
+                                        <span v-if="item.error" class="location-error-hint">地址搜尋不到</span>
+                                        <span v-if="item.isManualPin && item.lat != null && item.lon != null" class="text-purple-700 tabular-nums">{{ Number(item.lat).toFixed(4) }}, {{ Number(item.lon).toFixed(4) }}</span>
+                                        <button v-if="!isReadOnly" type="button" class="location-pin-action no-drag" @click="openManualPinForItem(item)">{{ item.isManualPin ? '編輯定位' : '手動定位' }}</button>
+                                        <button v-if="!isReadOnly && item.isManualPin" type="button" class="location-pin-action no-drag text-slate-500" @click="clearManualPin(item)">移除定位</button>
                                     </div>
                                 </div>
                                 <div v-if="!isReadOnly || hasItineraryDetailValue(item.note)" class="flex items-start gap-2 mt-1">
@@ -2252,13 +2251,15 @@
                 
                 const checkLocation = async (item) => {
                     if (/[\r\n]/.test(item.location || '')) item.location = item.location.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-                    if (!item.location?.trim()) { item.error = false; return; } 
-                    if (item.isManualPin && item.lat && item.lon) { item.error = false; return; }
+                    const location = item.location, query = location?.trim() || '';
+                    if (!query || (item.isManualPin && TripMapLinks.coordinates(item))) { item.error = false; return; }
+                    if (TripMapLinks.safeNaverUrl(query)) { item.error = false; return; }
+                    const showResult = error => { if (item.location === location && !item.isManualPin) item.error = error; };
                     try { 
-                        const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(item.location)}&format=json&limit=1`); 
+                        const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`);
                         const d = await r.json(); 
-                        item.error = d.length === 0; 
-                    } catch { item.error = true; } 
+                        showResult(!r.ok || !Array.isArray(d) || d.length === 0);
+                    } catch { showResult(true); }
                 };
                 
                 const isConnectedToNext = i => currentDay.value.items[i]?.connected && i < currentDay.value.items.length - 1;
@@ -2283,12 +2284,13 @@
                 };
 
                 const openManualPinForItem = (item) => { if(isReadOnly.value) return;
+                    const coords = item.isManualPin ? TripMapLinks.coordinates(item) : null;
                     manualPinData.gmapUrl = '';
-                    manualPinData.lat = '';
-                    manualPinData.lon = '';
+                    manualPinData.lat = coords ? String(coords.lat) : '';
+                    manualPinData.lon = coords ? String(coords.lon) : '';
                     manualPinData.name = item.location || item.activity || '';
-                    manualPinMode.value = 'gmap';
-                    manualPinTargetItem.value = item;
+                    manualPinMode.value = 'coord';
+                    manualPinTargetItem.value = {id:item.id, tripId:currentTripId.value, date:currentDay.value.fullDate, backupId:activeBackupId.value, originalName:manualPinData.name.trim()};
                     showManualPinModal.value = true;
                 };
 
@@ -2326,16 +2328,21 @@
                         if (!parsed) { alert('❌ 無法解析連結或座標，請檢查格式'); return; }
                         lat = parsed.lat; lon = parsed.lon;
                     } else {
-                        lat = parseFloat(manualPinData.lat); lon = parseFloat(manualPinData.lon);
-                        if (isNaN(lat) || isNaN(lon)) { alert('❌ 請輸入有效的經緯度'); return; }
+                        lat = manualPinData.lat; lon = manualPinData.lon;
                     }
-                    if (!manualPinData.name.trim()) { alert('❌ 請輸入地點名稱'); return; }
-                    if (manualPinTargetItem.value) {
-                        manualPinTargetItem.value.lat = lat; manualPinTargetItem.value.lon = lon;
-                        manualPinTargetItem.value.isManualPin = true; manualPinTargetItem.value.error = false;
-                        if (!manualPinTargetItem.value.location) { manualPinTargetItem.value.location = manualPinData.name; }
+                    const point = TripMapLinks.coordinates({lat,lon});
+                    if (!point) { alert('❌ 請輸入有效的經緯度：緯度 -90 至 90，經度 -180 至 180'); return; }
+                    const name = manualPinData.name.trim();
+                    if (!name) { alert('❌ 請輸入地點名稱'); return; }
+                    const selected = manualPinTargetItem.value;
+                    if (selected) {
+                        const sameScope = currentTripId.value === selected.tripId && currentDay.value.fullDate === selected.date && activeBackupId.value === selected.backupId;
+                        const item = sameScope && currentDay.value.items.find(i => i.id === selected.id);
+                        if (!item) { alert('這張行程卡已移動或移除，定位未儲存。'); cancelManualPin(); return; }
+                        Object.assign(item, point, {isManualPin:true,error:false});
+                        if (!item.location || name !== selected.originalName) item.location = name;
                     } else {
-                        currentDay.value.items.push({ id: Date.now(), time: '12:00', type: 'spot', activity: manualPinData.name, location: manualPinData.name, lat: lat, lon: lon, isManualPin: true, connected: false, error: false });
+                        currentDay.value.items.push({ id: Date.now(), time: '12:00', type: 'spot', activity: name, location: name, ...point, isManualPin: true, connected: false, error: false });
                     }
                     showManualPinModal.value = false; manualPinTargetItem.value = null;
                     if (viewMode.value === 'map') { nextTick(() => drawRoute()); }
@@ -2881,7 +2888,7 @@
                     const points = [];
                     for (let i = 0; i < validItems.length; i++) {
                         const item = validItems[i]; let lat, lon;
-                        if (item.isManualPin && item.lat && item.lon) { lat = item.lat; lon = item.lon; }
+                        if (item.isManualPin && TripMapLinks.coordinates(item)) { lat = item.lat; lon = item.lon; }
                         else if (item.lat && item.lon && item.cachedLoc === item.location) { lat = item.lat; lon = item.lon; }
                         else {
                             try { const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(item.location)}&format=json&limit=1`); const d = await r.json(); if (version !== mapDrawVersion) return; if (d.length) { lat = parseFloat(d[0].lat); lon = parseFloat(d[0].lon); item.lat = lat; item.lon = lon; item.cachedLoc = item.location; } } catch (e) { console.error('Geocoding error:', e); }
@@ -2934,7 +2941,7 @@
                     credentialSearch, credentialFilter, credentialFilters, credentialGroups, expandedCredentials, copiedCredentialId,
                     credentialPreview, credentialPreviewFit, credentialPreviewZoom, credentialPreviewError,
                     credentialImageSrc, openCredentialPreview, closeCredentialPreview, fitCredentialPreview, zoomCredentialPreview, handleCredentialPreviewKey,
-                    showManualPinModal, manualPinMode, manualPinData,
+                    showManualPinModal, manualPinMode, manualPinData, manualPinTargetItem,
                     TYPES_LIST, CREDENTIAL_TYPES, THEME_CHOICES, autoThemeColor, setThemeColor,
                     addFlight, removeFlight, calculateLayover, formatFlightDate, formatDate,
                     addDay, addItem, deleteItem, confirmAndDeleteDay, sortDays,
