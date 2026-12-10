@@ -8,20 +8,6 @@
 const mapHosts = new Set(['map.naver.com', 'm.map.naver.com', 'naver.me']);
 const escapeHtml = (s = '') => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;', "'":'&#39;'}[c]));
 const tidy = (s, length) => (typeof s === 'string' ? s.trim().slice(0, length) : '');
-const exactPlaces = {
-  'jeju-1217-dongmun-exchange': '1452665749',
-  'jeju-20261217-晚餐': '1418560385',
-};
-const shortQueries = {
-  'jeju-20261217-午餐': '도두해녀의집',
-  'jeju-1217-handam-before-dinner': '한담해변',
-  'jeju-1217-bomnal-after-dinner': '제주 애월 봄날',
-  'jeju-20261218-午餐': '서귀포 옛날순대',
-  'jeju-20261218-晚餐': '명호마농갈비 연동본점',
-  'jeju-20261218-supermarket': '이마트 신제주점',
-  'jeju-backup-east-haewol': '해월정 본점',
-  'jeju-backup-east-beach': '함덕해수욕장',
-};
 const privateMarker = /(?:門禁|密碼|私人鑰匙|房號|訂位代碼|訂房編號|訂單編號|護照號碼|身分證|身份證|代收|firebaseio|github\.io)/i;
 const hidePrivateLine = line => privateMarker.test(line) || /https?:\/\//i.test(line);
 const safeText = (value, width, fallback = '') => {
@@ -38,9 +24,7 @@ const conciseNote = (i) => {
 const pin = i => {
   if (privateMarker.test(i.location || '') || privateMarker.test(i.activity || '')) return null;
   if (!tidy(i.location, 400) && !(i.isManualPin && maps.coordinates(i))) return null;
-  const q = shortQueries[i.id] || undefined;
-  const dest = exactPlaces[i.id] ? 'https://map.naver.com/p/entry/place/' + exactPlaces[i.id]
-    : maps.build({...i, location: q || i.location}, {mapProvider:'naver'}).href;
+  const dest = maps.build(i, {mapProvider:'naver'}).href;
   const url = new URL(dest);
   assert.equal(url.protocol, 'https:');
   assert(mapHosts.has(url.hostname));
@@ -263,14 +247,18 @@ function renderClassicFragments(groups, extras) {
   const timeout=()=>AbortSignal.timeout(12000);
   async function readSources(){
     const get=async name=>{
-      const r=await fetch(source+name+'.json',{cache:'no-store',signal:timeout()});
+      const r=await fetch(source+name+'.json',{headers:{'X-Firebase-ETag':'true'},cache:'no-store',signal:timeout()});
       if(!r.ok)throw new Error('Trip source unavailable');
-      return r.json();
+      return {value:await r.json(),tag:r.headers.get('etag')};
     };
     const first=await Promise.all(fields.map(get));
     const second=await Promise.all(fields.map(get));
     if(JSON.stringify(first)!==JSON.stringify(second))throw new Error('Trip changed during the read');
-    return Object.fromEntries(fields.map((name,i)=>[name,second[i]]));
+    const tags=second.map(row=>row.tag);
+    const sourceTag=tags.every(Boolean)
+      ? [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['projection-v3',...tags]))))].map(n=>n.toString(16).padStart(2,'0')).join('')
+      : '';
+    return {data:Object.fromEntries(fields.map((name,i)=>[name,second[i].value])),sourceTag};
   }
   let last='',lastEnvelope='',running=null;
   async function publish(){
@@ -278,12 +266,14 @@ function renderClassicFragments(groups, extras) {
     const tag=previous.headers.get('etag');
     if(!previous.ok||!tag)throw new Error('Companion store unavailable');
     const prior=await previous.json();
-    const data=await readSources();
+    const {data,sourceTag}=await readSources();
     const groups=project(data.days,data['settings/backupPlans']);
     const snapshot=renderClassicFragments(groups,projectSupplements(data));
     const content=JSON.stringify(snapshot);
     if(last===content && lastEnvelope && prior?.sealed===lastEnvelope)return false;
+    if(sourceTag && prior?.sourceTag===sourceTag && prior.sealed)return false;
     const envelope=await root.JejuShareCrypto.seal(snapshot,config);
+    if(sourceTag)envelope.sourceTag=sourceTag;
     const body=JSON.stringify(envelope);
     const saved=await fetch(config.endpoint,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':tag},body,keepalive:body.length<60000,signal:timeout()});
     if(!saved.ok)throw new Error('Companion store write failed');

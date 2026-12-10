@@ -41,20 +41,62 @@
         return out;
     };
     let lastEnvelope='',lastKey='',latest;
+    const cacheName='jeju-companion-encrypted:v1:'+config.channel;
+    const staleMessage='即時連線暫不可用，以下是最近備份，會繼續嘗試更新。';
+    const requestError=(code)=>Object.assign(new Error(code),{code});
+    async function fetchEnvelope(url,limit){
+        const controller=typeof AbortController==='function'?new AbortController():null;
+        let timer;
+        try{
+            return await Promise.race([
+                (async()=>{
+                    const r=await fetch(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',...(controller?{signal:controller.signal}:{})});
+                    if(!r.ok)throw requestError('network');
+                    const envelope=await r.json();
+                    if(!envelope?.sealed)throw requestError('network');
+                    return envelope;
+                })(),
+                new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(requestError('network'));},limit);})
+            ]);
+        }finally{clearTimeout(timer);}
+    }
+    async function validate(envelope,secret){
+        if(latest && secret===lastKey && envelope.sealed===lastEnvelope)return {snapshot:latest,envelope};
+        let snapshot;
+        try{snapshot=await JejuShareCrypto.open(envelope,config,secret);}
+        catch{throw requestError('key-or-data');}
+        try{for(const name of ['routes','flights','ledger'])fragment(snapshot[name]);}
+        catch{throw requestError('invalid-snapshot');}
+        return {snapshot:{...snapshot,updated:envelope.updated},envelope};
+    }
+    const get=(url,secret,limit)=>fetchEnvelope(url,limit).then(e=>validate(e,secret));
+    const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const networkFast=(secret)=>Promise.any([get(config.endpoint,secret,6500),...(config.alternate?[delay(450).then(()=>get(config.alternate,secret,6000))]:[])]);
+    const writeCache=envelope=>{try{localStorage.setItem(cacheName,JSON.stringify(envelope));}catch{}};
+    async function fromBackup(secret){
+        const candidates=[config.backup,config.remoteBackup].filter(Boolean).map(url=>get(url,secret,4300));
+        try{const saved=JSON.parse(localStorage.getItem(cacheName)||'null');if(saved)candidates.push(validate(saved,secret));}catch{}
+        const results=(await Promise.allSettled(candidates)).filter(x=>x.status==='fulfilled').map(x=>x.value);
+        return results.sort((a,b)=>b.envelope.updated-a.envelope.updated)[0]||null;
+    }
+    function use({snapshot,envelope},secret,live){
+        if(!latest || secret!==lastKey || snapshot.updated>=latest.updated){
+            latest=snapshot;lastKey=secret;lastEnvelope=envelope.sealed;
+            writeCache(envelope);
+        }
+        return {...latest,backup:!live,message:live?'':staleMessage};
+    }
     async function load(){
         const secret=key();
-        if(!validKey(secret))throw new Error('missing-share-key');
-        const r=await fetch(config.endpoint,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)});
-        if(!r.ok)throw new Error('snapshot unavailable');
-        const envelope=await r.json();
-        if(!envelope)throw new Error('snapshot missing');
-        if(latest && secret===lastKey && envelope.sealed===lastEnvelope)return latest;
-        const snapshot=await JejuShareCrypto.open(envelope,config,secret);
-        for(const name of ['routes','flights','ledger'])fragment(snapshot[name]);
-        lastEnvelope=envelope.sealed;
-        lastKey=secret;
-        latest={...snapshot,updated:envelope.updated};
-        return latest;
+        if(!validKey(secret))throw requestError('missing-share-key');
+        if(!globalThis.crypto?.subtle)throw requestError('browser');
+        try{return use(await networkFast(secret),secret,true);}
+        catch(error){
+            const fallback=await fromBackup(secret);
+            if(fallback)return use(fallback,secret,false);
+            if(error.errors?.some(e=>e.code==='key-or-data'))throw requestError('key-or-data');
+            throw requestError('network');
+        }
     }
     function subscribe(refresh){
         if(!validKey(key()) || !('EventSource' in window))return ()=>{};
