@@ -1213,10 +1213,10 @@
                                         <span v-if="item.isManualPin" class="manual-pin-badge shrink-0">手動</span>
                                         <a v-if="item.location || (item.isManualPin && item.lat != null && item.lon != null)" :href="getExternalMapUrl(item)" :data-naver-app="getExternalMapAppUrl(item) || null" :title="mapProviderLabel" :aria-label="'使用 ' + mapProviderLabel + ' 開啟地點'" target="_blank" rel="noopener noreferrer" class="btn-gmap shrink-0"><i class="ph-bold ph-navigation-arrow"></i></a>
                                     </div>
-                                    <div v-if="!isReadOnly || item.isManualPin || item.error" class="location-tools">
+                                    <div v-if="item.isManualPin || item.error" class="location-tools">
                                         <span v-if="item.error" class="location-error-hint">地址搜尋不到</span>
                                         <span v-if="item.isManualPin && item.lat != null && item.lon != null" class="text-purple-700 tabular-nums">{{ Number(item.lat).toFixed(4) }}, {{ Number(item.lon).toFixed(4) }}</span>
-                                        <button v-if="!isReadOnly" type="button" class="location-pin-action no-drag" @click="openManualPinForItem(item)">{{ item.isManualPin ? '編輯定位' : '手動定位' }}</button>
+                                        <button v-if="!isReadOnly && (item.error || item.isManualPin)" type="button" class="location-pin-action no-drag" @click="openManualPinForItem(item)">{{ item.isManualPin ? '編輯定位' : '手動定位' }}</button>
                                         <button v-if="!isReadOnly && item.isManualPin" type="button" class="location-pin-action no-drag text-slate-500" @click="clearManualPin(item)">移除定位</button>
                                     </div>
                                 </div>

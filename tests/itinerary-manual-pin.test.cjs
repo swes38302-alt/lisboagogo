@@ -20,9 +20,9 @@ function setup(item) {
   return {c,api,alerts};
 }
 
-test('Edit mode exposes independent manual positioning even on a location with no error',()=>{
-  const tools=slice('<div v-if="!isReadOnly || item.isManualPin || item.error"','<div v-if="!isReadOnly || hasItineraryDetailValue(item.note)');
-  assert.match(tools,/v-if="!isReadOnly"[^>]*openManualPinForItem\(item\)/);
+test('Show manual positioning only on a failed lookup, or to edit an existing manual pin',()=>{
+  const tools=slice('<div v-if="item.isManualPin || item.error" class="location-tools">','<div v-if="!isReadOnly || hasItineraryDetailValue(item.note)');
+  assert.match(tools,/v-if="!isReadOnly && \(item.error \|\| item.isManualPin\)"[^>]*openManualPinForItem\(item\)/);
   assert.match(tools,/v-if="!isReadOnly && item.isManualPin"[^>]*clearManualPin\(item\)/);
   assert.match(html,/for="manual-pin-lat"/);
   assert.match(html,/for="manual-pin-lon"/);
