@@ -2,10 +2,10 @@
 (() => {
     const config=globalThis.JejuShareConfig;
     const values=()=>new URLSearchParams(location.hash.slice(1));
-    const key=values().get('k')||'';
-    const hasKey=/^[A-Za-z0-9_-]{43}$/.test(key);
+    const key=()=>values().get('k')||'';
+    const validKey=value=>/^[A-Za-z0-9_-]{43}$/.test(value);
     const parser=new DOMParser();
-    const elements=new Set('section header div small span h2 h3 article a p svg path nav strong b sup details summary'.split(' '));
+    const elements=new Set('section header div small span h2 h3 article aside a p svg path nav strong b sup details summary'.split(' '));
     const attrs=new Set('id class data-index data-day aria-labelledby aria-label aria-hidden href target rel width height viewBox fill stroke stroke-width d'.split(' '));
     const mapHosts=new Set(['map.naver.com','m.map.naver.com','naver.me']);
     const allowedOfficial=new Set([
@@ -40,23 +40,25 @@
         for(const child of parsed.body.childNodes) out.append(copy(child));
         return out;
     };
-    let lastEnvelope='',latest;
+    let lastEnvelope='',lastKey='',latest;
     async function load(){
-        if(!hasKey)throw new Error('missing-share-key');
+        const secret=key();
+        if(!validKey(secret))throw new Error('missing-share-key');
         const r=await fetch(config.endpoint,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)});
         if(!r.ok)throw new Error('snapshot unavailable');
         const envelope=await r.json();
         if(!envelope)throw new Error('snapshot missing');
-        if(latest && envelope.sealed===lastEnvelope)return latest;
-        const snapshot=await JejuShareCrypto.open(envelope,config,key);
+        if(latest && secret===lastKey && envelope.sealed===lastEnvelope)return latest;
+        const snapshot=await JejuShareCrypto.open(envelope,config,secret);
         for(const name of ['routes','flights','ledger'])fragment(snapshot[name]);
         lastEnvelope=envelope.sealed;
+        lastKey=secret;
         latest={...snapshot,updated:envelope.updated};
         return latest;
     }
     globalThis.JejuShareAccess={
-        load,fragment,hasKey,
+        load,fragment,get hasKey(){return validKey(key());},
         activePage:()=>values().get('page')||'',
-        hashFor:page=>{const p=new URLSearchParams();if(hasKey)p.set('k',key);if(page)p.set('page',page);return '#'+p.toString();}
+        hashFor:page=>{const p=new URLSearchParams(),secret=key();if(validKey(secret))p.set('k',secret);if(page)p.set('page',page);return '#'+p.toString();}
     };
 })();

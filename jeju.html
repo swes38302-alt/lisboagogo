@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-knZ+e55oGMkHZDS/JavqgKk4AN2DSWTgPQRQBmC/IoA=' 'self'; connect-src https://lisboaaa-2c65b-default-rtdb.firebaseio.com; form-action 'none'; base-uri 'none'"><title>濟州島 12/17–12/20｜同行唯讀版</title><style>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-2Dg6SSLb81HgL0gRRSFsp7BcWrvm9VEZr5GlhB0QYRY=' 'self'; connect-src https://lisboaaa-2c65b-default-rtdb.firebaseio.com; form-action 'none'; base-uri 'none'"><title>濟州島 12/17–12/20｜同行唯讀版</title><style>
 :root{color-scheme:light;--paper:#f3f1fb;--ink:#222b40;--muted:#5c6b83;--purple:#8556ef;--purple-dark:#5c32a4;--line:#e5dff2;--white:#fff;font-family:system-ui,"Microsoft JhengHei",sans-serif}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--paper);color:var(--ink);line-height:1.45;font-size:16px}.wrap{width:min(100% - 28px,700px);margin-inline:auto}
 a{color:var(--purple-dark);text-underline-offset:.25em}a:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--purple-dark);outline-offset:3px}
@@ -30,7 +30,7 @@ main{padding-top:15px}.day-head{background:#eee7ff;border:0;border-left:4px soli
 </style></head><body data-live="yes"><header class="mast"><div class="wrap"><div class="brand"><h1>濟州島｜12/17–12/20</h1><span>同行唯讀版</span></div><p>7 大 1 小・兩台車</p><nav class="views" aria-label="唯讀分頁"><a href="#flights" data-view="flights">航班</a><a href="#d1" data-view="itinerary">行程</a><a href="#ledger" data-view="ledger">分帳</a></nav><details class="searchbox"><summary>找地點</summary><label><input id="find" type="search" aria-label="搜尋濟州行程" placeholder="例如：玉米、大元家" autocomplete="off"></label></details></div></header>
 <div class="strip"><nav class="wrap days" aria-label="日期與備案"><a href="#d1" data-day="d1" aria-label="12/17"><small>D1</small><b>17</b><span>Thu</span></a><a href="#d2" data-day="d2" aria-label="12/18"><small>D2</small><b>18</b><span>Fri</span></a><a href="#d3" data-day="d3" aria-label="12/19 西南線"><small>D3</small><b>19</b><span>Sat</span></a><a href="#d4" data-day="d4" aria-label="12/20"><small>D4</small><b>20</b><span>Sun</span></a><a href="#city" data-day="city" aria-label="備案 1 市區採買"><small>備案</small><b>1</b><span>市區採買</span></a><a href="#east" data-day="east" aria-label="備案 2 東線"><small>備案</small><b>2</b><span>東線</span></a></nav></div>
 <main class="wrap"><p id="share-loading" class="info-card" role="status">正在讀取濟州行程…</p><section id="itinerary"><p id="state" aria-live="polite"></p><div id="routes"></div></section><section id="flights"></section><section id="ledger"></section></main>
-<footer class="wrap">濟州限定・同行唯讀・<span id="sync-status" aria-live="polite">等待同步</span></footer><script src="assets/jeju-share-config.js"></script><script src="assets/jeju-share-crypto.js"></script><script src="assets/jeju-share-view.js"></script><script>(() => {
+<footer class="wrap">濟州限定・同行唯讀・<span id="sync-status" aria-live="polite">等待同步</span></footer><script src="assets/jeju-share-config.js"></script><script src="assets/jeju-share-crypto.js"></script><script src="assets/jeju-share-view.js?v=2"></script><script>(() => {
   const routes=()=>[...document.querySelectorAll('.route')], finder=document.querySelector('#find'), state=document.querySelector('#state'), tabbar=document.querySelector('.days');
   const tabs=[...tabbar.querySelectorAll('[data-day]')], views=[...document.querySelectorAll('[data-view]')];
   const access=window.JejuShareAccess;
@@ -94,9 +94,10 @@ main{padding-top:15px}.day-head{background:#eee7ff;border:0;border-left:4px soli
   document.documentElement.classList.add('active'); choose();
   if(document.body.dataset.live==='yes'){
     const badge=document.querySelector('#sync-status');
-    const last={}; let busy=false, loaded=false;
+    const last={}; let busy=false, loaded=false, refreshAgain=false;
     const refresh=async()=>{
-      if(busy||document.visibilityState==='hidden')return;
+      if(document.visibilityState==='hidden')return;
+      if(busy){refreshAgain=true;return;}
       busy=true;
       try{
         let snapshot;
@@ -128,10 +129,14 @@ main{padding-top:15px}.day-head{background:#eee7ff;border:0;border-left:4px soli
         badge.textContent=access&&!access.hasKey?'請使用旅伴收到的完整分享網址':loaded?'暫時無法同步，保留上次成功載入的資料':'暫時讀不到行程，請稍後重新整理';
         const loading=document.querySelector('#share-loading');if(loading)loading.textContent=badge.textContent;
       }
-      finally{busy=false;}
+      finally{
+        busy=false;
+        if(refreshAgain){refreshAgain=false;queueMicrotask(refresh);}
+      }
     };
     document.addEventListener('visibilitychange',refresh);
     window.addEventListener('focus',refresh);
+    if(access)window.addEventListener('hashchange',refresh);
     window.setInterval(refresh,15000); refresh();
   }
 })();</script></body></html>
