@@ -34,9 +34,16 @@
         if(!envelope || envelope.version!==1 || !Number.isSafeInteger(envelope.updated) || envelope.updated<0 ||
             ![envelope.x,envelope.y,secret].every(s=>typeof s==='string'&&s.length===43&&format.test(s)) ||
             typeof envelope.sealed!=='string' || envelope.sealed.length>2000000 || typeof envelope.nonce!=='string' || envelope.nonce.length!==16) throw new Error('Invalid share');
-        const local=await crypto.subtle.importKey('jwk',{...config.publicKey,d:secret},algorithm,false,['deriveKey','deriveBits']);
-        const key=await ecdh({kty:'EC',crv:'P-256',x:envelope.x,y:envelope.y},local,'decrypt');
-        const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(envelope.nonce),additionalData:aad(config.channel,envelope.updated)},key,decode(envelope.sealed));
+        const iv=decode(envelope.nonce), additionalData=aad(config.channel,envelope.updated), ciphertext=decode(envelope.sealed);
+        let plain;
+        try {
+            const local=await crypto.subtle.importKey('jwk',{...config.publicKey,d:secret},algorithm,false,['deriveKey','deriveBits']);
+            const key=await ecdh({kty:'EC',crv:'P-256',x:envelope.x,y:envelope.y},local,'decrypt');
+            plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData},key,ciphertext);
+        } catch(error) {
+            if(!root.JejuShareCompat)throw error;
+            plain=root.JejuShareCompat.decrypt(decode(secret),decode(envelope.x),decode(envelope.y),iv,additionalData,ciphertext);
+        }
         return JSON.parse(new TextDecoder().decode(plain));
     };
     root.JejuShareCrypto={seal,open};

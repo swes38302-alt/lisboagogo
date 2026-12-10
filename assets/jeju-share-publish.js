@@ -244,13 +244,17 @@ function renderClassicFragments(groups, extras) {
   const source="https://lisboaaa-2c65b-default-rtdb.firebaseio.com/trips/t_jeju_20261217/";
   const fields=['days','settings/backupPlans','flights','expenses','participants','settings/ledgerGroups','settings/ledgerPayments','settings/rate'];
   const config=root.JejuShareConfig;
-  const timeout=()=>AbortSignal.timeout(12000);
+  async function request(url,options,read){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try{return await read(await fetch(url,{...options,signal:controller.signal}));}
+    finally{clearTimeout(timer);}
+  }
   async function readSources(){
-    const get=async name=>{
-      const r=await fetch(source+name+'.json',{headers:{'X-Firebase-ETag':'true'},cache:'no-store',signal:timeout()});
+    const get=name=>request(source+name+'.json',{headers:{'X-Firebase-ETag':'true'},cache:'no-store'},async r=>{
       if(!r.ok)throw new Error('Trip source unavailable');
       return {value:await r.json(),tag:r.headers.get('etag')};
-    };
+    });
     const first=await Promise.all(fields.map(get));
     const second=await Promise.all(fields.map(get));
     if(JSON.stringify(first)!==JSON.stringify(second))throw new Error('Trip changed during the read');
@@ -262,10 +266,11 @@ function renderClassicFragments(groups, extras) {
   }
   let last='',lastEnvelope='',running=null;
   async function publish(){
-    const previous=await fetch(config.endpoint,{headers:{'X-Firebase-ETag':'true'},cache:'no-store',signal:timeout()});
-    const tag=previous.headers.get('etag');
-    if(!previous.ok||!tag)throw new Error('Companion store unavailable');
-    const prior=await previous.json();
+    const {prior,tag}=await request(config.endpoint,{headers:{'X-Firebase-ETag':'true'},cache:'no-store'},async previous=>{
+      const tag=previous.headers.get('etag');
+      if(!previous.ok||!tag)throw new Error('Companion store unavailable');
+      return {prior:await previous.json(),tag};
+    });
     const {data,sourceTag}=await readSources();
     const groups=project(data.days,data['settings/backupPlans']);
     const snapshot=renderClassicFragments(groups,projectSupplements(data));
@@ -275,9 +280,10 @@ function renderClassicFragments(groups, extras) {
     const envelope=await root.JejuShareCrypto.seal(snapshot,config);
     if(sourceTag)envelope.sourceTag=sourceTag;
     const body=JSON.stringify(envelope);
-    const saved=await fetch(config.endpoint,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':tag},body,keepalive:body.length<60000,signal:timeout()});
-    if(!saved.ok)throw new Error('Companion store write failed');
-    const confirmed=await saved.json();
+    const confirmed=await request(config.endpoint,{method:'PUT',headers:{'Content-Type':'application/json','If-Match':tag},body,keepalive:body.length<60000},async saved=>{
+      if(!saved.ok)throw new Error('Companion store write failed');
+      return saved.json();
+    });
     if(confirmed.sealed!==envelope.sealed)throw new Error('Companion store did not confirm data');
     last=content;
     lastEnvelope=confirmed.sealed;

@@ -44,19 +44,31 @@
     const cacheName='jeju-companion-encrypted:v2:'+config.channel;
     const staleMessage='即時連線暫不可用，以下是最近備份，會繼續嘗試更新。';
     const requestError=(code)=>Object.assign(new Error(code),{code});
+    const canDecrypt=()=>!!(globalThis.crypto?.subtle || globalThis.JejuShareCompat);
+    const diagnostic={};
+    const allowedErrors=new Set(['key-or-data','invalid-snapshot','timeout','blocked','redirect','invalid-json','empty']);
+    const diagnosticCode=error=>allowedErrors.has(error?.code)||/^http-[1-5][0-9]{2}$/.test(error?.code||'')?error.code:'unknown';
+    const track=(source,promise)=>promise.then(value=>{diagnostic[source]='ok';return value;},error=>{
+        diagnostic[source]=diagnosticCode(error);
+        throw error;
+    });
     async function fetchEnvelope(url,limit){
         const controller=typeof AbortController==='function'?new AbortController():null;
         let timer;
         try{
             return await Promise.race([
                 (async()=>{
-                    const r=await fetch(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',...(controller?{signal:controller.signal}:{})});
-                    if(!r.ok)throw requestError('network');
-                    const envelope=await r.json();
-                    if(!envelope?.sealed)throw requestError('network');
+                    let r;
+                    try{r=await fetch(url,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'manual',...(controller?{signal:controller.signal}:{})});}
+                    catch{throw requestError('blocked');}
+                    if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))throw requestError('redirect');
+                    if(!r.ok)throw requestError('http-'+r.status);
+                    let envelope;
+                    try{envelope=await r.json();}catch{throw requestError('invalid-json');}
+                    if(!envelope?.sealed)throw requestError('empty');
                     return envelope;
                 })(),
-                new Promise((_,reject)=>{timer=setTimeout(()=>{controller?.abort();reject(requestError('network'));},limit);})
+                new Promise((_,reject)=>{timer=setTimeout(()=>{reject(requestError('timeout'));controller?.abort();},limit);})
             ]);
         }finally{clearTimeout(timer);}
     }
@@ -69,23 +81,35 @@
         catch{throw requestError('invalid-snapshot');}
         return {snapshot:{...snapshot,updated:envelope.updated},envelope};
     }
-    const get=(url,secret,limit)=>fetchEnvelope(url,limit).then(e=>validate(e,secret));
+    const get=(source,url,secret,limit)=>track(source,fetchEnvelope(url,limit).then(e=>validate(e,secret)));
     const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-    const networkFast=(secret)=>Promise.any([get(config.endpoint,secret,6500),...(config.alternate?[delay(450).then(()=>get(config.alternate,secret,6000))]:[])]);
+    // Do not require newer Safari's Promise.any or AggregateError to use a mirror.
+    const firstSuccess=jobs=>new Promise((resolve,reject)=>{
+        const errors=[];let pending=jobs.length;
+        for(const job of jobs)job.then(resolve,error=>{
+            errors.push(error);
+            if(--pending===0)reject(Object.assign(requestError('network'),{errors}));
+        });
+    });
+    const networkFast=secret=>firstSuccess([get('LIVE',config.endpoint,secret,6500),...(config.alternate?[delay(450).then(()=>get('MIRROR',config.alternate,secret,6000))]:[])]);
     const writeCache=envelope=>{try{localStorage.setItem(cacheName,JSON.stringify(envelope));}catch{}};
     function cachedCandidates(secret){
         const candidates=[];
-        const read=reader=>{try{const envelope=JSON.parse(reader()||'null');if(envelope)candidates.push(validate(envelope,secret));}catch{}};
-        read(()=>document.getElementById('share-envelope')?.content.textContent);
-        read(()=>localStorage.getItem(cacheName));
+        const read=(source,reader)=>{try{
+            const envelope=JSON.parse(reader()||'null');
+            if(envelope)candidates.push(track(source,validate(envelope,secret)));
+            else diagnostic[source]='empty';
+        }catch{diagnostic[source]='blocked';}};
+        read('HTML',()=>document.getElementById('share-envelope')?.content.textContent);
+        read('STORAGE',()=>localStorage.getItem(cacheName));
         return candidates;
     }
     async function newest(candidates){
-        const results=(await Promise.allSettled(candidates)).filter(x=>x.status==='fulfilled').map(x=>x.value);
+        const results=(await Promise.all(candidates.map(p=>p.catch(()=>null)))).filter(Boolean);
         return results.sort((a,b)=>b.envelope.updated-a.envelope.updated)[0]||null;
     }
     async function fromBackup(secret){
-        const candidates=[config.backup,config.remoteBackup].filter(Boolean).map(url=>get(url,secret,4300));
+        const candidates=[['BACKUP',config.backup],['RAW',config.remoteBackup]].filter(([,url])=>url).map(([source,url])=>get(source,url,secret,4300));
         return newest([...candidates,...cachedCandidates(secret)]);
     }
     function use({snapshot,envelope},secret,live){
@@ -98,24 +122,27 @@
     async function load(){
         const secret=key();
         if(!validKey(secret))throw requestError('missing-share-key');
-        if(!globalThis.crypto?.subtle)throw requestError('browser');
+        if(!canDecrypt())throw requestError('browser');
         try{return use(await networkFast(secret),secret,true);}
         catch(error){
             const fallback=await fromBackup(secret);
             if(fallback)return use(fallback,secret,false);
-            if(error.errors?.some(e=>e.code==='key-or-data'))throw requestError('key-or-data');
+            const codes=Object.values(diagnostic);
+            if(codes.includes('key-or-data'))throw requestError('key-or-data');
+            if(codes.includes('invalid-snapshot'))throw requestError('invalid-snapshot');
             throw requestError('network');
         }
     }
     async function bootstrap(){
         const secret=key();
-        if(!validKey(secret)||!globalThis.crypto?.subtle)return null;
+        if(!validKey(secret)||!canDecrypt())return null;
         const value=await newest(cachedCandidates(secret));
         return value?{...use(value,secret,false),message:'先顯示最近備份，正在確認有沒有更新。'}:null;
     }
     function subscribe(refresh){
         if(!validKey(key()) || !('EventSource' in window))return ()=>{};
-        const stream=new EventSource(config.endpoint);
+        let stream;
+        try{stream=new EventSource(config.endpoint);}catch{return ()=>{};}
         const changed=()=>refresh();
         stream.addEventListener('put',changed);
         stream.addEventListener('patch',changed);
@@ -123,6 +150,7 @@
     }
     globalThis.JejuShareAccess={
         load,bootstrap,fragment,subscribe,get hasKey(){return validKey(key());},
+        diagnostics:()=>['JEJU-S6',...Object.keys(diagnostic).sort().map(key=>key+':'+diagnostic[key])].join(' · '),
         activePage:()=>values().get('page')||'',
         hashFor:page=>{const p=new URLSearchParams(),secret=key();if(validKey(secret))p.set('k',secret);if(page)p.set('page',page);return '#'+p.toString();}
     };
