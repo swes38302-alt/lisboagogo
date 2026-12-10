@@ -1,0 +1,1 @@
+globalThis.JejuShareConfig={"channel":"e3829eb052630c0543a69a8089e79ee8","publicKey":{"kty":"EC","crv":"P-256","x":"7hpH5v0sKs_gJ06VmpgIx1MKNGV3GmWQPW7mmBGGidk","y":"uI3fKjphO7N5P4_B6GL2UOrB2U6JvOqNkCO2uOKwDek"},"endpoint":"https://lisboaaa-2c65b-default-rtdb.firebaseio.com/jejuCompanion/v1/e3829eb052630c0543a69a8089e79ee8.json"};

@@ -21,6 +21,9 @@
     <script src="assets/amount-expression.js?v=20261111-calc1"></script>
     <link rel="stylesheet" href="assets/family-ledger.css?v=20261111-inline1">
     <script src="assets/map-links.js?v=20261210-manual-pin"></script>
+    <script src="assets/jeju-share-config.js"></script>
+    <script src="assets/jeju-share-crypto.js"></script>
+    <script src="assets/jeju-share-publish.js"></script>
     <script src="assets/date-display.js?v=20261109"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
     
@@ -1459,7 +1462,7 @@
                     <h3 class="font-bold text-sm text-slate-700 mb-3">結帳總覽</h3>
                     <div class="space-y-2">
                         <details v-for="d in splitCalculation.accounts" :key="d.key" class="ledger-account">
-                            <summary><span><strong>{{ d.name }}</strong><small v-if="d.key.startsWith('g:')">{{ d.representative }} 代表 · {{ d.members.length }} 人</small></span><strong :class="d.diffTwd>0?'text-emerald-700':d.diffTwd<0?'text-theme-main':'text-slate-500'">{{ d.diffTwd>0?'待收':d.diffTwd<0?'待付':'已平衡' }} NT$ {{ Math.abs(d.diffTwd).toLocaleString() }}</strong></summary>
+                            <summary><span><strong>{{ d.name }}</strong><small v-if="d.key.startsWith('g:')">{{ d.representative }} 代表 · {{ d.members.length }} 人</small></span><strong :class="d.diffTwd>0?'text-emerald-700':d.diffTwd<0?'text-theme-main':'text-slate-500'">{{ d.diffTwd>0?'待收':d.diffTwd<0?'待付':'已結清' }} NT$ {{ Math.abs(d.diffTwd).toLocaleString() }}</strong></summary>
                             <div class="ledger-account-numbers"><span>代墊 NT$ {{ d.paidTwd.toLocaleString() }}</span><span>應負擔 NT$ {{ d.owedTwd.toLocaleString() }}</span><span v-if="d.paymentsTwd">已還／收款淨額 NT$ {{ d.paymentsTwd.toLocaleString() }}</span></div>
                             <button type="button" @click="ledgerSelectedAccount=d.key;ledgerSelectedPerson='';ledgerTab='detail'" class="ledger-browse ledger-text-button">查看相關明細 →</button>
                         </details>
@@ -1942,6 +1945,7 @@
                             state.base = acknowledged; state.draft = rebased.value; state.conflicts = rebased.conflicts;
                             allTrips.value[id] = result.snapshot.val();
                             if (currentTripId.value === id) loadCurrentTripData();
+                            if (id === JEJU_TRIP_ID) window.JejuCompanionPublish?.queue();
                         }
                     } catch (error) {
                         console.warn('Trip save paused:', error);
