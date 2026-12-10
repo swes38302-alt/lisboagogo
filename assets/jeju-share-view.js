@@ -4,8 +4,10 @@
     const values=()=>new URLSearchParams(location.hash.slice(1));
     const key=()=>values().get('k')||'';
     const validKey=value=>/^[A-Za-z0-9_-]{43}$/.test(value);
-    const parser=new DOMParser();
-    const elements=new Set('section header div small span h2 h3 article aside a p svg path nav strong b sup details summary'.split(' '));
+    const htmlNamespace='http://www.w3.org/1999/xhtml';
+    const svgNamespace='http://www.w3.org/2000/svg';
+    const htmlElements=new Set('section header div small span h2 h3 article aside a p nav strong b sup details summary'.split(' '));
+    const svgElements=new Set(['svg','path']);
     const attrs=new Set('id class data-index data-day aria-labelledby aria-label aria-hidden href target rel width height viewBox fill stroke stroke-width d'.split(' '));
     const mapHosts=new Set(['map.naver.com','m.map.naver.com','naver.me']);
     const allowedOfficial=new Set([
@@ -21,23 +23,32 @@
             return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&(mapHosts.has(u.hostname)||allowedOfficial.has(u.href));
         }catch{return false;}
     };
+    const badMarkup=reason=>Object.assign(new Error('Invalid share markup'),{reason});
     const fragment=markup=>{
-        if(typeof markup!=='string'||markup.length>450000)throw new Error('Invalid snapshot');
-        const parsed=parser.parseFromString(markup,'text/html');
-        if(parsed.head.children.length)throw new Error('Unexpected head elements');
+        if(typeof markup!=='string'||markup.length>450000)throw badMarkup('payload');
+        // Inert fragments do not run iOS's full-document telephone detection.
+        // Do not insert/adopt the template nodes: reconstruct allowlisted markup.
+        const template=document.createElement('template');
+        template.innerHTML=markup;
         const copy=node=>{
             if(node.nodeType===Node.TEXT_NODE)return document.createTextNode(node.textContent);
-            if(node.nodeType!==Node.ELEMENT_NODE||!elements.has(node.localName))throw new Error('Unexpected element');
-            const result=document.createElementNS(node.namespaceURI,node.localName);
-            for(const attribute of node.attributes){
-                if(!attrs.has(attribute.name) || (attribute.name==='href'&&!safeLink(attribute.value)))throw new Error('Unexpected attribute');
+            if(node.nodeType!==Node.ELEMENT_NODE)throw badMarkup('node');
+            const {namespaceURI,localName}=node;
+            if(!(namespaceURI===htmlNamespace&&htmlElements.has(localName))&&
+                !(namespaceURI===svgNamespace&&svgElements.has(localName)))throw badMarkup('element');
+            const result=document.createElementNS(namespaceURI,localName);
+            const attributes=node.attributes;
+            for(let i=0;i<attributes.length;i++){
+                const attribute=attributes.item(i);
+                if(attribute.namespaceURI||!attrs.has(attribute.name))throw badMarkup('attribute');
+                if(attribute.name==='href'&&(namespaceURI!==htmlNamespace||localName!=='a'||!safeLink(attribute.value)))throw badMarkup('link');
                 result.setAttribute(attribute.name,attribute.value);
             }
-            for(const child of node.childNodes) result.append(copy(child));
+            for(let child=node.firstChild;child;child=child.nextSibling)result.appendChild(copy(child));
             return result;
         };
         const out=document.createDocumentFragment();
-        for(const child of parsed.body.childNodes) out.append(copy(child));
+        for(let child=template.content.firstChild;child;child=child.nextSibling)out.appendChild(copy(child));
         return out;
     };
     let lastEnvelope='',lastKey='',latest;
@@ -47,7 +58,12 @@
     const canDecrypt=()=>!!(globalThis.crypto?.subtle || globalThis.JejuShareCompat);
     const diagnostic={};
     const allowedErrors=new Set(['key-or-data','invalid-snapshot','timeout','blocked','redirect','invalid-json','empty']);
-    const diagnosticCode=error=>allowedErrors.has(error?.code)||/^http-[1-5][0-9]{2}$/.test(error?.code||'')?error.code:'unknown';
+    const markupReasons=new Set(['payload','node','element','attribute','link']);
+    const diagnosticCode=error=>{
+        if(error?.code==='invalid-snapshot'&&/^(routes|flights|ledger)\/(payload|node|element|attribute|link|dom)$/.test(error.detail||''))
+            return error.code+'/'+error.detail;
+        return allowedErrors.has(error?.code)||/^http-[1-5][0-9]{2}$/.test(error?.code||'')?error.code:'unknown';
+    };
     const track=(source,promise)=>promise.then(value=>{diagnostic[source]='ok';return value;},error=>{
         diagnostic[source]=diagnosticCode(error);
         throw error;
@@ -77,8 +93,13 @@
         let snapshot;
         try{snapshot=await JejuShareCrypto.open(envelope,config,secret);}
         catch{throw requestError('key-or-data');}
-        try{for(const name of ['routes','flights','ledger'])fragment(snapshot[name]);}
-        catch{throw requestError('invalid-snapshot');}
+        for(const name of ['routes','flights','ledger']){
+            try{fragment(snapshot[name]);}
+            catch(error){
+                const reason=markupReasons.has(error?.reason)?error.reason:'dom';
+                throw Object.assign(requestError('invalid-snapshot'),{detail:name+'/'+reason});
+            }
+        }
         return {snapshot:{...snapshot,updated:envelope.updated},envelope};
     }
     const get=(source,url,secret,limit)=>track(source,fetchEnvelope(url,limit).then(e=>validate(e,secret)));
@@ -129,7 +150,7 @@
             if(fallback)return use(fallback,secret,false);
             const codes=Object.values(diagnostic);
             if(codes.includes('key-or-data'))throw requestError('key-or-data');
-            if(codes.includes('invalid-snapshot'))throw requestError('invalid-snapshot');
+            if(codes.some(code=>code.startsWith('invalid-snapshot')))throw requestError('invalid-snapshot');
             throw requestError('network');
         }
     }
@@ -150,7 +171,7 @@
     }
     globalThis.JejuShareAccess={
         load,bootstrap,fragment,subscribe,get hasKey(){return validKey(key());},
-        diagnostics:()=>['JEJU-S6',...Object.keys(diagnostic).sort().map(key=>key+':'+diagnostic[key])].join(' · '),
+        diagnostics:()=>['JEJU-S7',...Object.keys(diagnostic).sort().map(key=>key+':'+diagnostic[key])].join(' · '),
         activePage:()=>values().get('page')||'',
         hashFor:page=>{const p=new URLSearchParams(),secret=key();if(validKey(secret))p.set('k',secret);if(page)p.set('page',page);return '#'+p.toString();}
     };
