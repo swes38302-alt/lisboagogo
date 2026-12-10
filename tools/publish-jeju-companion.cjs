@@ -12,7 +12,14 @@ globalThis.JejuCompanionPublish.publishLatest().then(async()=>{
         const envelope=await response.json();
         if(envelope?.version!==1||!Number.isSafeInteger(envelope.updated)||!['x','y','nonce','sealed'].every(k=>typeof envelope[k]==='string'&&/^[\w-]+$/.test(envelope[k])))throw new Error('Invalid encrypted backup');
         const {version,updated,x,y,nonce,sealed}=envelope;
-        await fs.writeFile(path.join(__dirname,'../jeju-companion-backup.json'),JSON.stringify({version,updated,x,y,nonce,sealed})+'\n');
+        const backup=JSON.stringify({version,updated,x,y,nonce,sealed});
+        const page=path.join(__dirname,'../jeju.html');
+        const html=await fs.readFile(page,'utf8');
+        const marker=/<template id="share-envelope">[^<]*<\/template>/;
+        if(!marker.test(html))throw new Error('Embedded share backup marker missing');
+        const updatedHtml=html.replace(marker,()=>'<template id="share-envelope">'+backup+'</template>');
+        if(updatedHtml!==html)await fs.writeFile(page,updatedHtml);
+        await fs.writeFile(path.join(__dirname,'../jeju-companion-backup.json'),backup+'\n');
     }
     console.log('Encrypted Jeju companion snapshot is current.');
 }).catch(error=>{

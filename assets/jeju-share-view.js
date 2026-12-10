@@ -73,11 +73,20 @@
     const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     const networkFast=(secret)=>Promise.any([get(config.endpoint,secret,6500),...(config.alternate?[delay(450).then(()=>get(config.alternate,secret,6000))]:[])]);
     const writeCache=envelope=>{try{localStorage.setItem(cacheName,JSON.stringify(envelope));}catch{}};
-    async function fromBackup(secret){
-        const candidates=[config.backup,config.remoteBackup].filter(Boolean).map(url=>get(url,secret,4300));
-        try{const saved=JSON.parse(localStorage.getItem(cacheName)||'null');if(saved)candidates.push(validate(saved,secret));}catch{}
+    function cachedCandidates(secret){
+        const candidates=[];
+        const read=reader=>{try{const envelope=JSON.parse(reader()||'null');if(envelope)candidates.push(validate(envelope,secret));}catch{}};
+        read(()=>document.getElementById('share-envelope')?.content.textContent);
+        read(()=>localStorage.getItem(cacheName));
+        return candidates;
+    }
+    async function newest(candidates){
         const results=(await Promise.allSettled(candidates)).filter(x=>x.status==='fulfilled').map(x=>x.value);
         return results.sort((a,b)=>b.envelope.updated-a.envelope.updated)[0]||null;
+    }
+    async function fromBackup(secret){
+        const candidates=[config.backup,config.remoteBackup].filter(Boolean).map(url=>get(url,secret,4300));
+        return newest([...candidates,...cachedCandidates(secret)]);
     }
     function use({snapshot,envelope},secret,live){
         if(!latest || secret!==lastKey || snapshot.updated>=latest.updated){
@@ -98,6 +107,12 @@
             throw requestError('network');
         }
     }
+    async function bootstrap(){
+        const secret=key();
+        if(!validKey(secret)||!globalThis.crypto?.subtle)return null;
+        const value=await newest(cachedCandidates(secret));
+        return value?use(value,secret,false):null;
+    }
     function subscribe(refresh){
         if(!validKey(key()) || !('EventSource' in window))return ()=>{};
         const stream=new EventSource(config.endpoint);
@@ -107,7 +122,7 @@
         return ()=>stream.close();
     }
     globalThis.JejuShareAccess={
-        load,fragment,subscribe,get hasKey(){return validKey(key());},
+        load,bootstrap,fragment,subscribe,get hasKey(){return validKey(key());},
         activePage:()=>values().get('page')||'',
         hashFor:page=>{const p=new URLSearchParams(),secret=key();if(validKey(secret))p.set('k',secret);if(page)p.set('page',page);return '#'+p.toString();}
     };

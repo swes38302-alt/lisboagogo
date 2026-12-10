@@ -30,7 +30,7 @@ jobs:
       - run: node tools/publish-jeju-companion.cjs --mirror
       - name: Save encrypted mobile fallback only if changed
         run: |
-          git add -- jeju-companion-backup.json
+          git add -- jeju-companion-backup.json jeju.html
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
