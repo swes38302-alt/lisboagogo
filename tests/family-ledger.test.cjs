@@ -38,6 +38,30 @@ test('reciprocal household advances net to a single payment',()=>{
  const rows=[row(648,'我',make('group',['g:family'])),row(100,'家人甲',make('equal',['p:我'],{},100))];
  const c=L.calculate(people,groups,rows);assert.equal(c.transactions[0].twdAmount,548);assert.equal(net(c),0);
 });
+test('cancelled rental stays in the history while an existing payment offsets the new rental',()=>{
+ const old={...row(6842,'A'),cancelled:true},next=row(4465,'A');
+ const paid={id:'already-paid',from:'B',to:'A',amount:3421};
+ const c=L.calculate(['A','B'],[],[old,next],[paid]);
+ assert.equal(old.twd,6842);
+ assert.equal(c.total,4465);
+ assert.deepEqual(c.validRows,[next]);
+ assert.equal(c.accounts.find(a=>a.name==='B').paymentsTwd,3421);
+ assert.deepEqual(c.transactions.map(({from,to,twdAmount})=>({from,to,twdAmount})),[{from:'A',to:'B',twdAmount:1189}]);
+ assert.equal(net(c),0);
+});
+test('Jeju companion lists a cancelled rental without adding it to the shared total',()=>{
+ const file=fs.readFileSync(require('node:path').join(__dirname,'../assets/jeju-share-publish.js'),'utf8');
+ const isolate=file.slice(file.indexOf('function projectLedger'),file.indexOf('const projectSupplements'));
+ const project=vm.runInNewContext(isolate+'\nprojectLedger',{FamilyLedger:L,arr:v=>Array.isArray(v)?v:[],safeLabel:v=>v,validDate:v=>v});
+ const rental={item:'租車',payer:'A',originalCurrency:'TWD',splitType:'shared'};
+ const ledger=project({participants:['A','B'],expenses:[{...rental,originalAmount:6842,isCancelled:true},{...rental,originalAmount:4465}]});
+ assert.equal(ledger.totalTwd,4465);
+ assert.equal(ledger.shared.length,2);
+ assert.equal(ledger.shared[0].twd,6842);
+ assert.equal(ledger.shared[0].cancelled,true);
+ assert.equal(ledger.shared[1].twd,4465);
+ assert.notEqual(ledger.shared[1].cancelled,true);
+});
 test('removed/malformed subjects are flagged, never silently spread to everyone',()=>{
  const a=make('group',['g:family']);let c=L.calculate(people,[],[row(648,'我',a)]);assert.equal(c.unassignedCount,1);assert.equal(c.transactions.length,0);
  c=L.calculate(people,groups,[row(648,'不存在')]);assert.equal(c.unassignedCount,1);

@@ -111,21 +111,23 @@ function projectLedger(source) {
     ...days.flatMap(day=>arr(day.items).filter(i=>i.isPaid && Number(i.ticket)>0).map(item=>({item,isStop:true,date:day.fullDate}))),
   ].map(({item,isStop,date})=>({
     title:safeLabel(item.item || item.activity,'行程共同費用'),payer:item.payer,twd:cost(item,isStop),
-    personal:item.splitType==='personal',settled:!!item.isSettled,allocation:item.allocation,
+    personal:item.splitType==='personal',settled:!!item.isSettled,cancelled:!isStop && item.isCancelled===true,allocation:item.allocation,
     phase:FamilyLedger.phase(item,days,date),
     estimate:isStop?(item.settlementTwdAmount===undefined||item.settlementTwdAmount===null||item.settlementTwdAmount===''):
       item.twdAmountSource==='estimate'||(item.originalCurrency!=='TWD'&&item.twdAmount===undefined)
   }));
   const calculated=FamilyLedger.calculate(people,groups,rows,payments);
   const validForSharing=rows.filter(r=>!r.personal);
+  const countedForSharing=validForSharing.filter(r=>!r.cancelled);
   const ctx=FamilyLedger.context(people,groups), labelFor = name => safeLabel(name,'旅伴');
   return {
-    totalTwd:validForSharing.reduce((sum,r)=>sum+r.twd,0), estimated:validForSharing.filter(r=>r.estimate).length,
+    totalTwd:countedForSharing.reduce((sum,r)=>sum+r.twd,0), estimated:countedForSharing.filter(r=>r.estimate).length,
     needsReview: calculated.unassignedCount+calculated.invalidPayments+calculated.invalidGroups,
     accounts:calculated.accounts.map(a=>({name:labelFor(a.name),paid:a.paidTwd,owed:a.owedTwd,diff:a.diffTwd,repaid:a.paymentsTwd})),
     transactions:calculated.transactions.map(t=>({from:labelFor(t.fromName),to:labelFor(t.toName),twd:t.twdAmount})),
     shared:validForSharing.map(r=>({
       title:r.title,payer:labelFor(r.payer || '待確認'),twd:r.twd,phase:r.phase,settled:r.settled,estimate:r.estimate,
+      ...(r.cancelled?{cancelled:true}:{}),
       allocation:!r.allocation ? '全體均分' : arr(r.allocation.entries).map(x=>labelFor(ctx.units.find(u=>u.key===x.key)?.name || '對象待確認')).join('、')
     })),
     payments:payments.filter(p=>people.includes(p.from)&&people.includes(p.to)&&p.from!==p.to&&Number.isSafeInteger(p.amount)&&p.amount>0)
@@ -148,7 +150,7 @@ function renderLedger(ledger) {
   const row=(l,r,sub='')=>'<div class="ledger-row"><div><strong>'+e(l)+'</strong>'+(sub?'<small>'+e(sub)+'</small>':'')+'</div><b>'+e(r)+'</b></div>';
   const sections = [['before','事前費用'],['during','旅途費用'],['after','旅後費用']].map(([key,caption])=>{
     const items=ledger.shared.filter(x=>x.phase===key);
-    return !items.length?'':'<h3>'+caption+'</h3>'+items.map(x=>row(x.title,money(x.twd),[x.payer+' 代墊',x.allocation,x.estimate?'估算':'',x.settled?'已結清':''].filter(Boolean).join('・'))).join('');
+    return !items.length?'':'<h3>'+caption+'</h3>'+items.map(x=>row(x.title,money(x.twd),x.cancelled?'已取消・原金額，不列入分帳':[x.payer+' 代墊',x.allocation,x.estimate?'估算':'',x.settled?'已結清':''].filter(Boolean).join('・'))).join('');
   }).join('');
   const accounts=ledger.accounts.map(x=>row(x.name,(x.diff===0?'已結清':x.diff>0?'待收 ':'待付 ')+
     (x.diff===0?'':money(Math.abs(x.diff))),x.paid||x.owed?'代墊 '+money(x.paid)+'・應負擔 '+money(x.owed):'')).join('');

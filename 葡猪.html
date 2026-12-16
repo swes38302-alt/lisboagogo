@@ -17,14 +17,14 @@
     <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
     <script src="assets/trip-sync.js?v=20261209-resume1"></script>
-    <script src="assets/family-ledger.js?v=20261111-style2"></script>
+    <script src="assets/family-ledger.js?v=20261217-cancel"></script>
     <script src="assets/amount-expression.js?v=20261111-calc1"></script>
     <link rel="stylesheet" href="assets/family-ledger.css?v=20261111-inline1">
     <script src="assets/map-links.js?v=20261210-manual-pin"></script>
     <script src="assets/jeju-share-config.js?v=companion2"></script>
     <script src="assets/jeju-share-crypto.js"></script>
     <script src="assets/jeju-share-queue.js?v=1"></script>
-    <script src="assets/jeju-share-publish.js?v=20261210-sync4"></script>
+    <script src="assets/jeju-share-publish.js?v=20261217-cancel"></script>
     <script src="assets/date-display.js?v=20261109"></script>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
     
@@ -1499,7 +1499,7 @@
                         <div class="flex justify-between items-center mb-1">
                             <div class="text-xs font-bold text-slate-400">{{ editingExpenseTarget ? '編輯支出' : '新增支出' }}</div>
                             <div class="flex gap-2">
-                                <button v-if="newExpense.splitType === 'shared' && newExpense.allocationMode==='all'" @click="newExpense.isSettled = !newExpense.isSettled" class="toggle-btn settled" :class="{ 'active': newExpense.isSettled }"><i :class="newExpense.isSettled ? 'ph-fill ph-check-circle' : 'ph-bold ph-users'"></i> {{ newExpense.isSettled ? '已結清' : '未結算' }}</button>
+                                <button v-if="!newExpense.isCancelled && newExpense.splitType === 'shared' && newExpense.allocationMode==='all'" @click="newExpense.isSettled = !newExpense.isSettled" class="toggle-btn settled" :class="{ 'active': newExpense.isSettled }"><i :class="newExpense.isSettled ? 'ph-fill ph-check-circle' : 'ph-bold ph-users'"></i> {{ newExpense.isSettled ? '已結清' : '未結算' }}</button>
                                 <button :disabled="editingItineraryExpense" @click="!editingItineraryExpense && (newExpense.isNTD = !newExpense.isNTD)" class="toggle-btn" :class="{ 'active': newExpense.isNTD }">{{ newExpense.isNTD ? 'NT$' : settings.currency }}</button>
                             </div>
                         </div>
@@ -1515,6 +1515,10 @@
                             <div v-if="newExpense.allocationMode==='amount'" class="ledger-editor-amounts"><label v-for="key in newExpense.allocationKeys" :key="key" class="ledger-amount-row"><span>{{ ledgerContext.units.find(u=>u.key===key)?.name }}</span><span>{{ newExpense.isNTD?'NT$':settings.currency }} <input :disabled="isReadOnly" type="text" inputmode="text" autocomplete="off" v-model="newExpense.allocationAmounts[key]" @blur="commitLedgerAmount('allocation',key)" @keydown.enter.prevent="commitLedgerAmount('allocation',key)" :aria-label="(ledgerContext.units.find(u=>u.key===key)?.name || '')+' 分攤金額'" class="ledger-input"></span></label><div v-if="newExpense.allocationKeys.length" class="text-xs text-slate-600">已分配 {{ newExpense.isNTD?'NT$':settings.currency }} {{ newExpense.allocationKeys.reduce((s,k)=>s+ledgerNumeric(newExpense.allocationAmounts[k]),0).toLocaleString() }} ／ {{ ledgerNumeric(newExpense.amount).toLocaleString() }}</div></div>
                         </div>
                         <div v-if="newExpense.splitType==='personal'" class="text-[10px] text-slate-500">個人花費會出現在本人明細與旅程總花費，不計入應收／應付。</div>
+                        <div v-if="editingExpenseTarget && !editingItineraryExpense" class="ledger-allocation">
+                            <label class="flex items-center gap-2 text-sm"><input type="checkbox" v-model="newExpense.isCancelled" :disabled="isReadOnly" aria-describedby="expense-cancel-help"> 已取消・不列入分帳</label>
+                            <p id="expense-cancel-help" class="mt-1 text-xs text-slate-500">保留原金額及還款紀錄。這不是退款入帳，也不會轉帳；若有取消費，請另記一筆。</p>
+                        </div>
                         <div v-if="expenseFormError" class="text-xs text-red-600">{{ expenseFormError }}</div>
                         <div class="flex gap-2"><button @click="cancelExpenseEdit" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-600 text-sm font-bold">取消</button><button @click="addExpense" class="flex-1 bg-theme-main text-white py-2 rounded-lg text-sm font-bold flex items-center justify-center gap-1"><i :class="editingExpenseTarget ? 'ph-bold ph-check' : 'ph-bold ph-plus'"></i> {{ editingExpenseTarget ? '儲存修改' : '新增費用' }}</button></div>
                     </div>
@@ -1526,11 +1530,11 @@
                     <h3 class="ledger-section-title">{{ section.label }}</h3>
                      <div v-for="exp in section.items" :key="exp.id || expenses.indexOf(exp)" class="expense-card" :class="{'expense-item-settled': exp.isSettled}" @click="handleExpenseTap(exp, $event)" @touchstart="startLongPress(exp)" @touchmove="clearLongPress" @touchend="clearLongPress" @touchcancel="clearLongPress" @mousedown="startLongPress(exp)" @mouseup="clearLongPress" @mouseleave="clearLongPress">
                         <div class="expense-card-layout">
-                            <div class="min-w-0"><div class="expense-card-title">{{ exp.item }}<i v-if="exp.isSettled && exp.splitType !== 'personal'" class="ph-fill ph-check-circle expense-settled-icon"></i></div><div class="expense-card-meta"><span class="expense-card-payer"><i class="ph ph-user"></i>{{ exp.payer || '未指定付款人' }}</span><span class="expense-kind" :class="{personal: exp.splitType==='personal'}"><i :class="exp.splitType==='personal' ? 'ph ph-user' : 'ph ph-users'"></i>{{ exp.splitType==='personal' ? '個人' : '共同' }}</span><span v-if="exp.splitType!=='personal' && ledgerAllocationDetails(exp).length<=1" class="ledger-expense-single">→ {{ ledgerAllocationLabel(exp) }}</span></div></div>
-                            <div class="expense-card-value"><span class="amount"><span class="expense-card-currency">{{ exp.originalCurrency === 'TWD' ? 'NT$' : settings.currency }}</span>{{ Number(exp.originalAmount ?? exp.amount).toLocaleString() }}</span><span v-if="exp.originalCurrency !== 'TWD'" class="expense-card-conversion">{{ isExpenseTwdEstimated(exp) ? '≈ ' : '' }}NT$ {{ expenseTwd(exp).toLocaleString() }}</span><span v-if="!isReadOnly && !exp.isSettled && exp.splitType !== 'personal' && !exp.allocation" class="press-hint">長按標記結清</span></div>
+                            <div class="min-w-0"><div class="expense-card-title">{{ exp.item }}<i v-if="!exp.isCancelled && exp.isSettled && exp.splitType !== 'personal'" class="ph-fill ph-check-circle expense-settled-icon"></i></div><div class="expense-card-meta"><span class="expense-card-payer"><i class="ph ph-user"></i>{{ exp.payer || '未指定付款人' }}</span><span v-if="exp.isCancelled" class="expense-kind">已取消・不列入分帳</span><span v-else class="expense-kind" :class="{personal: exp.splitType==='personal'}"><i :class="exp.splitType==='personal' ? 'ph ph-user' : 'ph ph-users'"></i>{{ exp.splitType==='personal' ? '個人' : '共同' }}</span><span v-if="!exp.isCancelled && exp.splitType!=='personal' && ledgerAllocationDetails(exp).length<=1" class="ledger-expense-single">→ {{ ledgerAllocationLabel(exp) }}</span></div></div>
+                            <div class="expense-card-value"><span class="amount"><span class="expense-card-currency">{{ exp.originalCurrency === 'TWD' ? 'NT$' : settings.currency }}</span>{{ Number(exp.originalAmount ?? exp.amount).toLocaleString() }}</span><span v-if="exp.originalCurrency !== 'TWD'" class="expense-card-conversion">{{ isExpenseTwdEstimated(exp) ? '≈ ' : '' }}NT$ {{ expenseTwd(exp).toLocaleString() }}</span><span v-if="!isReadOnly && !exp.isCancelled && !exp.isSettled && exp.splitType !== 'personal' && !exp.allocation" class="press-hint">長按標記結清</span></div>
                             <button @click.stop="deleteExpense(exp)" @touchstart.stop @mousedown.stop class="expense-delete" aria-label="刪除費用" title="刪除"><i class="ph ph-trash"></i></button>
                         </div>
-                        <details v-if="exp.splitType!=='personal' && ledgerAllocationDetails(exp).length>1" class="ledger-expense-detail" @click.stop @touchstart.stop @mousedown.stop><summary>{{ ledgerAllocationLabel(exp) }}</summary><div v-for="share in ledgerAllocationDetails(exp)" :key="share.name" class="ledger-amount-row"><span>{{ share.name }}</span><span>NT$ {{ share.amount.toLocaleString() }}</span></div><div v-if="!exp.allocation" class="text-xs text-slate-500">全體均分的尾差在總結算統一分配。</div></details>
+                        <details v-if="!exp.isCancelled && exp.splitType!=='personal' && ledgerAllocationDetails(exp).length>1" class="ledger-expense-detail" @click.stop @touchstart.stop @mousedown.stop><summary>{{ ledgerAllocationLabel(exp) }}</summary><div v-for="share in ledgerAllocationDetails(exp)" :key="share.name" class="ledger-amount-row"><span>{{ share.name }}</span><span>NT$ {{ share.amount.toLocaleString() }}</span></div><div v-if="!exp.allocation" class="text-xs text-slate-500">全體均分的尾差在總結算統一分配。</div></details>
                     </div>
                     <template v-for="{day,item} in section.itinerary" :key="day.fullDate+':'+item.id">
                         <div v-if="item.isPaid && Number(item.ticket)>0 && ledgerMatches(item,true)" class="bg-white p-3 rounded-xl border border-slate-100 shadow-sm itinerary-expense-card" :class="{'settled': item.isSettled}" @touchstart="startLongPress(item)" @touchmove="clearLongPress" @touchend="clearLongPress" @mousedown="startLongPress(item)" @mouseup="clearLongPress" @mouseleave="clearLongPress">
@@ -1615,7 +1619,7 @@
                     const card = strip?.querySelector('.date-card.active');
                     if (strip && card && strip.clientWidth) strip.scrollLeft += card.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - card.clientWidth) / 2;
                 });
-                const expenses=ref([]), newExpense=reactive({item:'', amount:null, payer:'', isNTD: false, isSettled: false, splitType:'shared', actualTwd:null, allocationMode:'all', allocationKeys:[], allocationAmounts:{}});
+                const expenses=ref([]), newExpense=reactive({item:'', amount:null, payer:'', isNTD: false, isSettled: false, isCancelled:false, splitType:'shared', actualTwd:null, allocationMode:'all', allocationKeys:[], allocationAmounts:{}});
                 const expenseFormError=ref(''), ledgerSelectedPerson=ref(''), editingExpenseTarget=ref(null), editingItineraryExpense=ref(false);
                 const ledgerTab=ref('detail'), showExpenseForm=ref(false), ledgerSelectedAccount=ref('');
                 const ledgerGroupForm=reactive({id:'',name:'',members:[],representative:''}), ledgerGroupError=ref(''), ledgerGroupOpen=ref(false);
@@ -1775,7 +1779,7 @@
                     return [...v, ...Object.keys(allTrips.value).filter(id => !v.includes(id))]; 
                 });
                 const totalExpense = computed(() => {
-                    let t = expenses.value.reduce((a,b) => a + (Number(b.amount)||0), 0); 
+                    let t = expenses.value.reduce((a,b) => a + (b.isCancelled===true ? 0 : (Number(b.amount)||0)), 0);
                     days.value.forEach(d => { 
                         if (d?.items) d.items.forEach(i => { 
                             if(i?.isPaid && i.ticket) t += (Number(i.ticket) || 0); 
@@ -1797,12 +1801,12 @@
                 };
                 const isExpenseTwdEstimated = e => e.twdAmountSource === 'estimate' || (e.originalCurrency !== 'TWD' && e.twdAmount === undefined);
                 const isItineraryTwdEstimated = item => item.settlementTwdAmount === undefined || item.settlementTwdAmount === null || item.settlementTwdAmount === '';
-                const totalExpenseTwd = computed(() => expenses.value.reduce((sum,e) => sum + expenseTwd(e), 0) + days.value.reduce((sum,d) => sum + (d?.items || []).reduce((s,i) => s + (i?.isPaid ? itineraryTwd(i) : 0), 0), 0));
-                const estimatedTwdCount = computed(() => expenses.value.filter(isExpenseTwdEstimated).length + days.value.reduce((sum,d) => sum + (d?.items || []).filter(i => i?.isPaid && Number(i.ticket) > 0 && isItineraryTwdEstimated(i)).length, 0));
+                const totalExpenseTwd = computed(() => expenses.value.reduce((sum,e) => sum + (e.isCancelled===true ? 0 : expenseTwd(e)), 0) + days.value.reduce((sum,d) => sum + (d?.items || []).reduce((s,i) => s + (i?.isPaid ? itineraryTwd(i) : 0), 0), 0));
+                const estimatedTwdCount = computed(() => expenses.value.filter(e=>e.isCancelled!==true&&isExpenseTwdEstimated(e)).length + days.value.reduce((sum,d) => sum + (d?.items || []).filter(i => i?.isPaid && Number(i.ticket) > 0 && isItineraryTwdEstimated(i)).length, 0));
                 const ledgerGroups = computed(() => Array.isArray(settings.ledgerGroups) ? settings.ledgerGroups : []);
                 const ledgerPayments = computed(() => Array.isArray(settings.ledgerPayments) ? settings.ledgerPayments : []);
                 const ledgerContext = computed(() => FamilyLedger.context(participants.value,ledgerGroups.value));
-                const ledgerRow = (item,itinerary=false) => ({item, title:item.item || item.activity || '行程費用', payer:item.payer, twd:itinerary?itineraryTwd(item):expenseTwd(item), personal:item.splitType==='personal', settled:!!item.isSettled, allocation:item.allocation});
+                const ledgerRow = (item,itinerary=false) => ({item, title:item.item || item.activity || '行程費用', payer:item.payer, twd:itinerary?itineraryTwd(item):expenseTwd(item), personal:item.splitType==='personal', settled:!!item.isSettled, cancelled:!itinerary && item.isCancelled===true, allocation:item.allocation});
                 const ledgerRows = computed(() => [...expenses.value.map(e=>ledgerRow(e)), ...days.value.flatMap(d=>(d.items||[]).filter(i=>i.isPaid&&Number(i.ticket)>0).map(i=>ledgerRow(i,true)))]);
                 const splitCalculation = computed(() => FamilyLedger.calculate(participants.value,ledgerGroups.value,ledgerRows.value,ledgerPayments.value));
                 const ledgerMatches = (item,itinerary=false) => FamilyLedger.matches(ledgerRow(item,itinerary),participants.value,ledgerGroups.value,ledgerSelectedPerson.value,ledgerSelectedAccount.value);
@@ -2666,7 +2670,7 @@
                     expenseEditSession = null;
                     editingExpenseTarget.value = null; editingItineraryExpense.value=false; expenseFormError.value = '';
                     Object.keys(ledgerCalculatedFields).forEach(key=>delete ledgerCalculatedFields[key]);
-                    Object.assign(newExpense, {item:'', amount:null, payer:'', isNTD:false, isSettled:false, splitType:'shared', actualTwd:null,allocationMode:'all',allocationKeys:[],allocationAmounts:{}});
+                    Object.assign(newExpense, {item:'', amount:null, payer:'', isNTD:false, isSettled:false, isCancelled:false, splitType:'shared', actualTwd:null,allocationMode:'all',allocationKeys:[],allocationAmounts:{}});
                     showExpenseForm.value=false;
                 };
                 let expenseTapTimes = new WeakMap(), expenseLongPressed = new WeakSet();
@@ -2684,6 +2688,7 @@
                     editingItineraryExpense.value=itinerary;
                     expenseEditSession = { tripId: currentTripId.value, before: TripSync.clone(expense),itinerary,dayDate:itinerary?days.value.find(d=>d.items?.includes(expense))?.fullDate:null };
                     Object.assign(newExpense, {item:expense.item || '', amount:expense.originalAmount ?? expense.amount, payer:expense.payer || '', isNTD:expense.originalCurrency === 'TWD', isSettled:!!expense.isSettled, splitType:expense.splitType === 'personal' ? 'personal' : 'shared', actualTwd:expense.twdAmountSource === 'actual' && expense.originalCurrency !== 'TWD' ? expense.twdAmount : null,allocationMode:expense.allocation?.mode||'all',allocationKeys:(expense.allocation?.entries||[]).map(e=>e.key),allocationAmounts:Object.fromEntries((expense.allocation?.entries||[]).map(e=>[e.key,e.weight])),expensePhase:ledgerPhase(expense)});
+                    newExpense.isCancelled=!itinerary && expense.isCancelled===true;
                     if(itinerary)Object.assign(newExpense,{item:expense.activity||'行程費用',amount:expense.ticket,isNTD:false,actualTwd:expense.settlementTwdAmount??null,expensePhase:ledgerPhase(expense,true)});
                     showExpenseForm.value=true;ledgerTab.value='detail';
                     nextTick(() => document.getElementById('expense-form')?.scrollIntoView({behavior:'smooth', block:'center'}));
@@ -2728,6 +2733,7 @@
                     const keepEstimate = existing && !hasActual && !newExpense.isNTD && existing.twdAmountSource === 'estimate' && Number(existing.originalAmount ?? existing.amount) === amount && (existing.originalCurrency || settings.currency) === currency;
                     const record = { item:newExpense.item.trim(), amount:Number(finalAmount.toFixed(2)), originalAmount:amount, originalCurrency:currency, payer:newExpense.payer, isSettled:newExpense.splitType === 'shared' && newExpense.isSettled, splitType:newExpense.splitType, twdAmount:newExpense.isNTD ? Math.round(amount) : hasActual ? Number(actual) : keepEstimate ? existing.twdAmount : Math.round(amount * exchangeRate.value), twdAmountSource:newExpense.isNTD || hasActual ? 'actual' : 'estimate' };
                     try {record.allocation=newExpense.splitType==='personal'?null:FamilyLedger.makeAllocation(newExpense.allocationMode,newExpense.allocationKeys||[],allocationAmounts,amount,participants.value,ledgerGroups.value);}catch(error){expenseFormError.value=error.message;return;}
+                    if(existing && !expenseEditSession?.itinerary && (newExpense.isCancelled || existing.isCancelled===true))record.isCancelled=newExpense.isCancelled===true;
                     if(!existing){record.id=crypto.randomUUID();record.createdAt=new Date().toISOString();record.createdDate=getTodayDateKey(settings.location);}
                     if(existing&&expenseEditSession?.itinerary){
                         Object.assign(existing,{activity:record.item,ticket:amount,payer:record.payer,isSettled:record.isSettled,splitType:record.splitType,allocation:record.allocation});
@@ -2740,7 +2746,7 @@
                 const setItineraryTwdAmount = (item, value) => { if(isReadOnly.value) return; if(value === '') { delete item.settlementTwdAmount; return; } const n = Number(value); if(Number.isInteger(n) && n >= 0) item.settlementTwdAmount = n; };
                 const startLongPress = (item) => {
                     clearLongPress();
-                    if(isReadOnly.value || item.splitType === 'personal' || item.allocation) return;
+                    if(isReadOnly.value || item.isCancelled===true || item.splitType === 'personal' || item.allocation) return;
                     const tripId = currentTripId.value;
                     const expenseIndex = expenses.value.indexOf(item);
                     const dayDate = days.value.find(day => day.items?.includes(item))?.fullDate;

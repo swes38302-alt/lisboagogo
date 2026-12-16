@@ -67,6 +67,7 @@
         let unassignedCount=0, legacyTotal=0, total=0, invalidPayments=0;
         const validRows=[];
         for (const row of rows) {
+            if (row.cancelled === true) continue;
             if (!integer(row.twd)) {unassignedCount++;continue;}
             if (row.personal) {if(own(personal,row.payer))personal[row.payer]+=row.twd;continue;}
             if (row.settled) continue;
