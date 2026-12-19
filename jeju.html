@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="format-detection" content="telephone=no"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-v935yJiVbgm4LmRNR0YD1Ye/1scexLLbi5yIEHZLOO4=' 'sha256-3oe9YTCsXdt/uizYK1ySy7z5j3gkgX1F2lTnBwwld/8=' 'sha256-XCMBuWr/obYlZ0AvxnA5dLjF/vQhrupDGevZaySNCS0=' 'sha256-NLJDcn/412Z4V31d1qWOTUtYP/Qn58m6r/xlrg/U4wU=' 'sha256-Qd7oA6MEa1tzuS2kipWQUcIksRMI6h7YcpEx+WBMcF0='; connect-src &#39;self&#39; https://lisboaaa-2c65b-default-rtdb.firebaseio.com https://lisboaaa-2c65b-default-rtdb.us-central1.firebasedatabase.app https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'"><title>濟州島 12/17–12/20｜同行唯讀版</title><style>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="format-detection" content="telephone=no"><meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-v935yJiVbgm4LmRNR0YD1Ye/1scexLLbi5yIEHZLOO4=' 'sha256-3oe9YTCsXdt/uizYK1ySy7z5j3gkgX1F2lTnBwwld/8=' 'sha256-XCMBuWr/obYlZ0AvxnA5dLjF/vQhrupDGevZaySNCS0=' 'sha256-NLJDcn/412Z4V31d1qWOTUtYP/Qn58m6r/xlrg/U4wU=' 'sha256-D/n9PVcyderQuZpZYwuMvoEgw0IbKc/DeC58DtzIkfo='; connect-src &#39;self&#39; https://lisboaaa-2c65b-default-rtdb.firebaseio.com https://lisboaaa-2c65b-default-rtdb.us-central1.firebasedatabase.app https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'"><title>濟州島 12/17–12/20｜同行唯讀版</title><style>
 :root{color-scheme:light;--paper:#f3f1fb;--ink:#222b40;--muted:#5c6b83;--purple:#8556ef;--purple-dark:#5c32a4;--line:#e5dff2;--white:#fff;font-family:system-ui,"Microsoft JhengHei",sans-serif}
 *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--paper);color:var(--ink);line-height:1.45;font-size:16px}.wrap{width:min(100% - 28px,700px);margin-inline:auto}
 a{color:var(--purple-dark);text-underline-offset:.25em}a:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--purple-dark);outline-offset:3px}
@@ -379,15 +379,35 @@ THE SOFTWARE.
     const index=['2026-12-17','2026-12-18','2026-12-19','2026-12-20'].indexOf(day);
     return index>=0?'d'+(index+1):'';
   };
+  // Match both the original pin and its saved label. A later edit, or a direct
+  // NAVER Place link already supplied by the editor, must always take priority.
+  const d3NaverPins={
+    '33.4881642,126.4333527':['은희네해장국 외도점','은희네해장국 외도점'],
+    '33.2334272,126.313741':['용머리해안 제주 서귀포시 안덕면 사계리 112-3','용머리해안'],
+    '33.23923,126.3192943':['원앤온리 제주 서귀포시 안덕면 산방로 141','원앤온리'],
+    '33.491524,126.52702':['대원가','https://map.naver.com/p/entry/place/19863472'],
+  };
+  const naverWebSearch='https://map.naver.com/p/search/';
   const formatMapActions=scope=>{
-    for(const link of scope.querySelectorAll('a.naver')){
-      // Repair the existing D3 snapshot too: NAVER web search treats a bare
-      // coordinate pair as text. Leave later edits and direct place links alone.
-      if(link.closest('#d3') &&
-         link.getAttribute('href')==='https://map.naver.com/p/search/33.4881642%2C126.4333527' &&
-         link.previousElementSibling?.matches('.location') &&
-         link.previousElementSibling.textContent.trim()==='은희네해장국 외도점'){
-        link.href='https://map.naver.com/p/search/'+encodeURIComponent(link.previousElementSibling.textContent.trim());
+    for(const link of scope.querySelectorAll('a.naver,a.parking')){
+      if(link.closest('#d3')){
+        const href=link.getAttribute('href');
+        if(href?.startsWith(naverWebSearch)){
+          let query='';
+          try{query=decodeURIComponent(href.slice(naverWebSearch.length));}catch{}
+          const label=link.previousElementSibling?.matches('.location') ? link.previousElementSibling.textContent.trim() : '';
+          const pin=Object.prototype.hasOwnProperty.call(d3NaverPins,query) ? d3NaverPins[query] : null;
+          if(pin && pin[0]===label){
+            link.href=pin[1].startsWith('https://') ? pin[1] : naverWebSearch+encodeURIComponent(pin[1]);
+          }else if(label && query===label && /,[ \t]*[0-9]{5}$/.test(query)){
+            // A Korean road address suffices; a comma plus postal code can
+            // turn it into a text search that returns no matching address.
+            link.href=naverWebSearch+encodeURIComponent(query.replace(/,[ \t]*[0-9]{5}$/,''));
+          }
+        }
+        // Make a normal same-tab navigation in Safari and in-app browsers.
+        // The back button returns to the original share, with its fragment.
+        link.removeAttribute('target');
       }
       const text=link.lastChild;
       if(text?.nodeType!==Node.TEXT_NODE||text.textContent.trim()!=='NAVER Map')continue;
