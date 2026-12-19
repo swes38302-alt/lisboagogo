@@ -381,6 +381,14 @@ THE SOFTWARE.
   };
   const formatMapActions=scope=>{
     for(const link of scope.querySelectorAll('a.naver')){
+      // Repair the existing D3 snapshot too: NAVER web search treats a bare
+      // coordinate pair as text. Leave later edits and direct place links alone.
+      if(link.closest('#d3') &&
+         link.getAttribute('href')==='https://map.naver.com/p/search/33.4881642%2C126.4333527' &&
+         link.previousElementSibling?.matches('.location') &&
+         link.previousElementSibling.textContent.trim()==='은희네해장국 외도점'){
+        link.href='https://map.naver.com/p/search/'+encodeURIComponent(link.previousElementSibling.textContent.trim());
+      }
       const text=link.lastChild;
       if(text?.nodeType!==Node.TEXT_NODE||text.textContent.trim()!=='NAVER Map')continue;
       text.textContent=' 地圖導航';
