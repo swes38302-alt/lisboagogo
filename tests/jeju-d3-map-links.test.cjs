@@ -2,8 +2,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { checkViewer } = require('../tools/check-jeju-viewer.cjs');
 
 const html = fs.readFileSync(path.join(__dirname, '../jeju.html'), 'utf8');
+checkViewer(html);
+assert.throws(() => checkViewer(html.replace('const formatMapActions=', 'const formatMapActions =')), /CSP is out of date/);
 const start = html.indexOf('  const formatMapActions=');
 const end = html.indexOf('  const formatLunchChoice=', start);
 assert.ok(start >= 0 && end > start);

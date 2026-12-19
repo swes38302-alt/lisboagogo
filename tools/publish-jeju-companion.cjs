@@ -5,7 +5,11 @@ require('../assets/jeju-share-crypto.js');
 require('../assets/jeju-share-publish.js');
 const path=require('node:path');
 const fs=require('node:fs/promises');
-globalThis.JejuCompanionPublish.publishLatest().then(async()=>{
+const {checkViewer}=require('./check-jeju-viewer.cjs');
+Promise.resolve().then(()=>{
+    if(process.argv.includes('--mirror'))checkViewer();
+    return globalThis.JejuCompanionPublish.publishLatest();
+}).then(async()=>{
     if(process.argv.includes('--mirror')){
         const response=await fetch(globalThis.JejuShareConfig.endpoint,{cache:'no-store',signal:AbortSignal.timeout(12000)});
         if(!response.ok)throw new Error('Encrypted backup could not be read');
