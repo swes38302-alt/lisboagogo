@@ -170,13 +170,19 @@ function renderLedger(ledger) {
     const meta=[x.payer+' 代墊',x.cancelled?'已取消・不列入分帳':'共同',
       !x.cancelled && !hasBreakdown ? '→ '+(shares.length?x.allocation:'對象待確認') : '',
       !x.cancelled && x.settled ? '已結清' : ''].filter(Boolean).join('・');
-    const amount=Number.isFinite(x.krw) ? '<b>₩ '+e(x.krw.toLocaleString('zh-TW'))+'</b><small>'+
-      (x.estimate?'≈ ':'')+e(money(x.twd))+'</small>' : '<b>'+(x.estimate?'≈ ':'')+e(money(x.twd))+'</b>';
-    const detail=hasBreakdown ? '<details class="ledger-expense-detail"><summary>'+e(x.allocation)+'</summary>'+
+    const foreign=Number.isFinite(x.krw);
+    const twd=(x.estimate?'≈ ':'')+money(x.twd);
+    const heading='<strong class="ledger-expense-title">'+e(x.title)+'</strong><span class="ledger-expense-value"><b>'+
+      e(foreign?'₩ '+x.krw.toLocaleString('zh-TW'):twd)+'</b></span><small class="ledger-expense-meta">'+e(meta)+
+      (hasBreakdown?'<strong class="ledger-expense-beneficiaries">'+e(x.allocation)+'</strong>':'')+
+      '</small><span class="ledger-expense-side">'+(foreign?'<small>'+e(twd)+'</small>':'')+
+      (hasBreakdown?'<span class="ledger-expense-toggle" aria-hidden="true"></span>':'')+'</span>';
+    const content=hasBreakdown ? '<details class="ledger-expense-disclosure"><summary class="ledger-expense-heading" aria-label="'+
+      e(x.title+'：分攤明細（'+x.allocation+'）')+'">'+heading+'</summary><div class="ledger-expense-splits">'+
       shares.map(s=>row(s.name,money(s.twd))).join('')+
-      (x.allMembers?'<small class="ledger-expense-rounding">全體均分的尾差在總結算統一分配。</small>':'')+'</details>' : '';
-    return '<article class="ledger-expense" data-index="'+e((x.related || []).join(' '))+'"><div class="ledger-row ledger-expense-total"><div><strong>'+e(x.title)+
-      '</strong><small>'+e(meta)+'</small></div><div class="ledger-expense-value">'+amount+'</div></div>'+detail+'</article>';
+      (x.allMembers?'<small class="ledger-expense-rounding">全體均分的尾差在總結算統一分配。</small>':'')+
+      '</div></details>' : '<div class="ledger-expense-heading">'+heading+'</div>';
+    return '<article class="ledger-expense" data-index="'+e((x.related || []).join(' '))+'">'+content+'</article>';
   };
   const sections = [['before','事前費用'],['during','旅途費用'],['after','旅後費用']].map(([key,caption])=>{
     const items=ledger.shared.filter(x=>x.phase===key);
@@ -298,7 +304,7 @@ function renderClassicFragments(groups, extras) {
     if(JSON.stringify(first)!==JSON.stringify(second))throw new Error('Trip changed during the read');
     const tags=second.map(row=>row.tag);
     const sourceTag=tags.every(Boolean)
-      ? [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['projection-v4-ledger-detail',...tags]))))].map(n=>n.toString(16).padStart(2,'0')).join('')
+      ? [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['projection-v5-ledger-heading',...tags]))))].map(n=>n.toString(16).padStart(2,'0')).join('')
       : '';
     return {data:Object.fromEntries(fields.map((name,i)=>[name,second[i].value])),sourceTag};
   }

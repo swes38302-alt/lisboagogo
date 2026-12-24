@@ -56,7 +56,7 @@ test('companion markup renders expandable details and summaries, never personal 
     const html=renderLedger(projectLedger(fixture));
     assert.match(html,/<details class="ledger-account"[^>]*>[\s\S]*?乙家[\s\S]*?已還／收款淨額 NT\$ 100/);
     assert.match(html,/<section class="info-card breakdown ledger-expenses" id="ledger-expenses">/);
-    assert.match(html,/橘子農場入場費[\s\S]*?₩ 40,000[\s\S]*?≈ NT\$ 995[\s\S]*?<summary>乙、丁<\/summary>[\s\S]*?NT\$ 498[\s\S]*?NT\$ 497/);
+    assert.match(html,/<summary class="ledger-expense-heading" aria-label="橘子農場入場費：分攤明細（乙、丁）">[\s\S]*?₩ 40,000[\s\S]*?ledger-expense-beneficiaries">乙、丁<\/strong>[\s\S]*?≈ NT\$ 995[\s\S]*?ledger-expense-toggle[\s\S]*?NT\$ 498[\s\S]*?NT\$ 497/);
     assert.match(html,/全體均分的尾差在總結算統一分配/);
     assert.match(html,/已取消・不列入分帳/);
     assert.match(html,/&lt;script&gt;危險標題&lt;\/script&gt;/);
